@@ -15,6 +15,7 @@ Endless sight-reading studies for classical guitar, engraved in the browser in t
 - **Accidentals.** In Random mode: natural notes only, or every note with the black keys written as sharps or as flats. In Musical mode: the notes of the key only, or with passing notes from outside it.
 - **Fingerings.** Hover over a note (or tap it) to see its strings, frets and fingers. The *Note map* view lists the notes a study with the current settings can contain, position by position.
 - **Library.** *Save* keeps a study in your browser's local storage; *Library* lists the saved ones to reopen or delete. They stay on that browser and device only.
+- **Playback.** *Play* sounds the study on a synthesized classical guitar at the tempo and volume you choose. The note being played is marked on the score, which scrolls to follow it. You can add a count-in bar and a metronome click, start from any bar (click it, or type its number), and loop. **P** plays and stops.
 - **Export.** *Download PDF* makes a small, sharp PDF of the study right in the browser, with nothing uploaded anywhere. *Print* sends the page to the printer.
 
 Each study has a number. The same number with the same settings always gives the same study.
@@ -27,7 +28,7 @@ Requires Node 22 or newer. There is nothing to install.
 npm start
 ```
 
-Then open http://localhost:5173. Press **N** for a new study.
+Then open http://localhost:5173. Press **N** for a new study, and **P** to play it.
 
 The app is plain HTML, CSS and ES modules, so any static file server or GitHub Pages can host it as it is. It cannot be opened straight from the file system, because browsers do not load ES modules from `file://`.
 

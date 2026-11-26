@@ -123,6 +123,8 @@ A chord is a block chord: its noteheads share one stem and one duration, the mel
 
 A study in quarter notes comes to about 14 KB, and a dense sixteenth-note study to about 50 KB.
 
+What the screen adds for playback has no counterpart in the PDF, because it is not engraving: each note's group carries `data-bar` and `data-start`, so the playing note can be found and marked, and each measure has a transparent `.bar-hit` rect under its notes, so a press on it can choose where playback starts. Neither draws anything. Both are left out of print, and the PDF test skips the rect the way it skips a note's hit area.
+
 **Print** is the other way to paper. It prints the page's own SVG, so it keeps the web fonts; each system is a separate `<svg>` so that the browser can break pages between systems.
 
 ## Sources

@@ -1067,7 +1067,8 @@ const ANCHOR_SHIFT = { start: 0, middle: 0.5, end: 1 };
 function screenItems(node) {
   const number = key => Number(node.attrs[key]);
   if (node.name === 'g') return node.children.flatMap(screenItems);
-  if (node.name === 'rect' && node.attrs.class === 'hit') return []; // for the pointer; nothing is drawn
+  // For the pointer (a note's tooltip, a bar's start of playback); nothing is drawn.
+  if (node.name === 'rect' && ['hit', 'bar-hit'].includes(node.attrs.class)) return [];
   if (node.name === 'line') {
     const [x1, y1, x2, y2] = ['x1', 'y1', 'x2', 'y2'].map(number);
     return [{ kind: 'line', x1, y1, x2, y2, width: number('stroke-width') }];

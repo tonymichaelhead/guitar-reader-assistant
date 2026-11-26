@@ -24,6 +24,18 @@ function drawSystem(svg, system) {
   }
 
   for (const bar of system.bars) {
+    // For playback, not engraving (so the PDF has no counterpart): a press on
+    // the bar outside its notes chooses where playback starts. It lies under
+    // the notes, so a note keeps its own tooltip.
+    const hit = svg.appendChild(el('rect', {
+      class: 'bar-hit',
+      'data-bar': bar.number,
+      x: bar.x0,
+      y: system.top - 1.5 * S,
+      width: bar.x1 - bar.x0,
+      height: system.bottom - system.top + 3 * S
+    }));
+    hit.appendChild(el('title', {}, `Start playback at bar ${bar.number}`));
     if (bar.showPosition) {
       svg.appendChild(el('text', {
         class: 'position-mark', x: bar.markX, y: system.markY, 'text-anchor': 'middle'
@@ -31,7 +43,13 @@ function drawSystem(svg, system) {
     }
     for (const beam of bar.beams) drawBeam(svg, beam);
     // A chord's tooltip lists its notes from the top down, as they are read.
-    for (const note of bar.notes) attachTooltip(drawNote(svg, note), note.heads.map(h => h.pitch).reverse());
+    for (const note of bar.notes) {
+      const group = drawNote(svg, note);
+      attachTooltip(group, note.heads.map(h => h.pitch).reverse());
+      // Playback finds the sounding note by its bar and its start.
+      group.setAttribute('data-bar', bar.number);
+      group.setAttribute('data-start', note.start);
+    }
     drawBarline(svg, bar.x1, system.top, system.bottom, bar.final);
   }
 }

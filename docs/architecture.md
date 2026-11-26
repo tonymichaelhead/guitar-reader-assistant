@@ -16,6 +16,13 @@ Score ──► encodeScore ──► localStorage ──► decodeScore ──�
 Score ──► layoutScore(score, 960) ──► scoreToPdf ──► bytes ──► download   (the PDF)
 ```
 
+And it can be heard. Here too everything starts from the Score:
+
+```
+Score ──► playbackEvents(score, { fromBar, countIn }) ──► createPlayer().play ──► Web Audio   (playback)
+            audio/timeline.js (pure)                        audio/player.js
+```
+
 ## Modules
 
 | Directory | Job | May use |
@@ -24,6 +31,7 @@ Score ──► layoutScore(score, 960) ──► scoreToPdf ──► bytes ─
 | `src/state/` | Defaults, validation and storage of settings; the saved-studies library | `music/` for the lists of valid values and the score codec |
 | `src/render/` | Geometry (`layout.js`), then drawing | `music/` for pitch and fretboard helpers |
 | `src/export/` | The PDF: a second renderer, and the file download | `music/`, `render/glyphs.js`, `render/layout.js` |
+| `src/audio/` | Playback: the events of a Score in time, the synthesized guitar, and the player | `music/` |
 | `src/ui/` | The settings panel, the library dialog and the words around the score | `music/`, `render/glyphs.js`, `render/svg.js` |
 | `src/main.js` | Wiring | Everything |
 
@@ -52,10 +60,17 @@ Dependencies point one way: `music/` imports nothing from the other directories,
 - `tooltip.js` — the fingering tooltip.
 - `svg.js` — `el()`, the one helper that creates SVG nodes.
 
+### `src/audio/`
+
+- `timeline.js` — `playbackEvents(score, { fromBar, countIn })`: the notes (each with every sounding value, lowest first), the metronome's beats and the count-in, all in sixteenths. Also `frequencyOf(value)` and `secondsPerSixteenth(bpm)`. Pure.
+- `pluck.js` — the samples of a plucked nylon string (Karplus-Strong) and of the metronome's click. Its tone is set by the `SOUND` object. Pure: its noise comes from an `rng`. See `docs/decisions/0008`.
+- `player.js` — `createPlayer({ onPosition, onEnd })`. It turns sixteenths into seconds at the current tempo, schedules notes and clicks on the audio clock a little ahead, and reports which note is being heard. It uses Web Audio but never the DOM.
+
 ### `src/state/`
 
 - `settings.js` — every setting, its default, its validation (`sanitize`) and its storage.
 - `library.js` — the saved studies in localStorage: `loadLibrary`, `addToLibrary`, `removeFromLibrary`.
+- `playback.js` — tempo, volume and the playback switches, kept apart from the settings: `loadPlayback`, `savePlayback`.
 
 ### `src/export/`
 
@@ -71,10 +86,13 @@ Dependencies point one way: `music/` imports nothing from the other directories,
 - `describe.js` — every sentence about a study: title, the lines under it, plate number, library row, file name. Pure text, shared by the page, the library and the PDF so they cannot drift apart.
 - `title-block.js` — writes those sentences into the page.
 - `library-dialog.js` — the list of saved studies.
+- `transport.js` — the playback row: Play / Stop, tempo, volume, the bar to start from, the count-in, click and loop switches, and the mark on the note that is sounding.
 
 ## Data
 
 **Settings** (`src/state/settings.js`): `positions`, `rotatePositions`, `strings`, `noteValues`, `melody`, `key` (a key id; only Musical mode uses it), `accidentals` (`'none'`, `'sharps'` or `'flats'`; Random mode uses all three, Musical mode only asks whether it is `'none'`), `chords` (on or off) and `chordSizes` (some of 2, 3 and 4: how many notes a chord may have, melody included), plus two that the interface does not expose yet, `measures` and `maxLeapSteps`. Until keys were added `accidentals` was stored as true or false; `sanitize` still reads that, with true as `'sharps'`. `sanitize` turns any stored value into valid settings, and no list is ever empty.
+
+**Playback preferences** (`src/state/playback.js`, localStorage key `guitar-reading-assistant.playback.v1`): `{ tempo, volume, countIn, metronome, loop }`. `tempo` is in quarter notes a minute, 40–208, and `volume` is 0–100. They are kept apart from the settings, so a change of tempo neither makes a new study nor goes into `score.settings` and the library. The bar to start from is not stored: every study shown starts from its first bar.
 
 **Score** (`src/music/generate.js`):
 
@@ -120,7 +138,7 @@ The format has versions, and `v` says which. Only the newest is written. Every o
 
 Every save and delete re-reads the stored list first, so two tabs of the app never overwrite each other's studies, and `main.js` listens for the `storage` event so that a change made in another tab shows up in this one.
 
-**Layout** (`layoutScore`): systems, each with its staff position, its key signature (a list of `{ sign, x, y }`, empty without a key), its measures, and for every note its `x`, `y`, ledger lines, accidental sign and stem, plus the beams of each measure. A note also has `heads`, every notehead lowest first with its `y`, sign and the sign's right edge: one for a single note, two to four for a chord, whose `x`, `y` and sign are those of its top notehead.
+**Layout** (`layoutScore`): systems, each with its staff position, its key signature (a list of `{ sign, x, y }`, empty without a key), its measures (each with its `number`, its edges `x0` and `x1`, its notes and beams), and for every note its `x`, `y`, ledger lines, accidental sign and stem, plus the beams of each measure. A note also has `heads`, every notehead lowest first with its `y`, sign and the sign's right edge: one for a single note, two to four for a chord, whose `x`, `y` and sign are those of its top notehead.
 
 ## Rules that hold everywhere
 

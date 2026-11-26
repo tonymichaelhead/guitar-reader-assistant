@@ -64,6 +64,179 @@
   }
 }
 
+/* ---- Transport: playing the study -------------------------------------- */
+.transport {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 20px;
+  margin: 0 -8px 12px;
+  padding: 6px 8px;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+  container: transport / inline-size;
+}
+.transport[hidden] {
+  display: none;
+}
+/* As wide as "Stop" or "Play", so the row does not shift when it changes. */
+.transport__play {
+  min-width: 5.4em;
+}
+.slider__label {
+  font-family: var(--font-display);
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--ink-soft);
+}
+
+/* Slider: a value along a range that applies as it moves (tempo, volume).
+   A native range input, restyled. */
+.slider {
+  display: flex;
+  flex: 1 1 200px;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  max-width: 300px;
+  min-height: var(--target);
+}
+.slider__value {
+  display: inline-flex;
+  align-items: baseline;
+  min-width: 3.6em;
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.slider__note {
+  width: 13px;
+  height: 20px;
+  margin-right: 2px;
+  align-self: center;
+  fill: currentColor;
+}
+.slider__note text {
+  font-family: "Bravura";
+}
+.slider input {
+  flex: 1;
+  min-width: 80px;
+  height: var(--target);
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.slider input::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--ink-soft);
+}
+.slider input::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--ink-soft);
+}
+.slider input::-webkit-slider-thumb {
+  width: 22px;
+  height: 22px;
+  margin-top: -9px;
+  border: 2px solid var(--paper);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent-deep), 0 1px 3px rgba(42, 33, 24, 0.5);
+  -webkit-appearance: none;
+  appearance: none;
+}
+.slider input::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--paper);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent-deep), 0 1px 3px rgba(42, 33, 24, 0.5);
+}
+.slider input:focus-visible,
+.transport__from input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+/* Forced colours drop the drawn track: give the browser its own slider back. */
+@media (forced-colors: active) {
+  .slider input {
+    -webkit-appearance: auto;
+    appearance: auto;
+  }
+}
+
+.transport__from {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--target);
+}
+.transport__from input {
+  width: 4.4em;
+  min-height: var(--target);
+  padding: 0 6px 0 10px;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  background: #fbf5e6;
+  border: 1px solid var(--ink-soft);
+  border-radius: var(--radius);
+}
+.transport__switches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+}
+.transport .switch {
+  margin-top: 0;
+  gap: 8px;
+  font-size: 16px;
+}
+/* Narrow (a phone, or the page beside the settings panel): Play and the start
+   bar share the first line, each slider takes a line of its own, and the
+   switches close up to stay on one. */
+@media (max-width: 460px) {
+  /* For browsers without container queries; see .page-tools. */
+  .transport__from {
+    order: 1;
+  }
+  .slider {
+    order: 2;
+    flex-basis: 100%;
+    max-width: none;
+  }
+  .transport__switches {
+    order: 3;
+    flex: 1 1 100%;
+    justify-content: space-between;
+    gap: 0 8px;
+  }
+}
+@container transport (max-width: 460px) {
+  .transport__from {
+    order: 1;
+  }
+  .slider {
+    order: 2;
+    flex-basis: 100%;
+    max-width: none;
+  }
+  .transport__switches {
+    order: 3;
+    flex: 1 1 100%;
+    justify-content: space-between;
+    gap: 0 8px;
+  }
+}
+
 /* ---- Title block ------------------------------------------------------- */
 .title-block {
   padding: 4px 6px 6px;
@@ -195,6 +368,32 @@
 .note:hover .stem {
   stroke: var(--accent);
 }
+/* The note sounding now, while the study plays. */
+.note--playing .notehead,
+.note--playing .accidental {
+  fill: var(--accent);
+}
+.note--playing .stem,
+.note--playing .ledger {
+  stroke: var(--accent);
+}
+/* Each bar, under its notes: a press on it chooses where playback starts. */
+.bar-hit {
+  fill: var(--accent);
+  fill-opacity: 0;
+  cursor: pointer;
+}
+.bar-hit:hover {
+  fill-opacity: 0.05;
+}
+.bar-hit--start,
+.bar-hit--start:hover {
+  fill-opacity: 0.09;
+}
+/* Room above a line of music that playback scrolls to. */
+#sheet svg.system {
+  scroll-margin-top: 16px;
+}
 
 /* ---- Plate line -------------------------------------------------------- */
 .plate {
@@ -313,8 +512,10 @@
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
-  /* Advice that only makes sense on a screen ("hover or tap a note"). */
-  .screen-only {
+  /* Advice that only makes sense on a screen ("hover or tap a note"), and the
+     marks of playback. */
+  .screen-only,
+  .bar-hit {
     display: none;
   }
   .glyph,

@@ -105,6 +105,39 @@
         <button type="button" class="button button--quiet" id="pdfButton">Download PDF</button>
         <button type="button" class="button button--quiet" id="printButton">Print</button>
       </div>
+      <section class="transport" id="transport" aria-label="Playback">
+        <button type="button" class="button button--quiet transport__play" id="playButton" aria-keyshortcuts="P" title="Play (P)">Play</button>
+        <label class="slider">
+          <span class="slider__label">Tempo</span>
+          <span class="slider__value" id="tempoValue" aria-hidden="true"></span>
+          <input type="range" id="tempo" min="40" max="208" step="1" />
+        </label>
+        <label class="slider">
+          <span class="slider__label">Volume</span>
+          <input type="range" id="volume" min="0" max="100" step="1" />
+        </label>
+        <label class="transport__from">
+          <span class="slider__label">From bar</span>
+          <input type="number" id="fromBar" min="1" max="16" step="1" value="1" inputmode="numeric" />
+        </label>
+        <div class="transport__switches">
+          <label class="switch">
+            <input type="checkbox" role="switch" id="countIn" />
+            <span class="switch__track" aria-hidden="true"></span>
+            <span class="switch__text">Count-in</span>
+          </label>
+          <label class="switch">
+            <input type="checkbox" role="switch" id="metronome" />
+            <span class="switch__track" aria-hidden="true"></span>
+            <span class="switch__text">Click</span>
+          </label>
+          <label class="switch">
+            <input type="checkbox" role="switch" id="loop" />
+            <span class="switch__track" aria-hidden="true"></span>
+            <span class="switch__text">Loop</span>
+          </label>
+        </div>
+      </section>
       <header class="title-block">
         <p class="title-block__dedication" id="dedication"></p>
         <h2 class="title-block__title" id="pieceTitle"></h2>

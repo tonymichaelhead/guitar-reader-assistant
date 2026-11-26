@@ -45,6 +45,7 @@ Section headings in the panel are small letter-spaced capitals. Hints are italic
 - **New étude** is always visible in the masthead. From the note map it returns to the score.
 - **Library** sits beside it and opens the list of saved studies, with a count of how many there are.
 - **Page tools** (Save, Download PDF, Print) sit at the top of the page itself, because they act on the study shown there. A status line beside them reports what just happened and is announced to screen readers (`role="status"`). Where the row is too narrow for both, the status moves to its own line under the buttons; the row measures itself with a container query, because beside the settings panel the page can be narrower than a phone held sideways.
+- **The transport** (playback) is a row of its own under the page tools, between two thin rules. In order: Play / Stop, the tempo and volume sliders, *From bar*, and three switches: Count-in, Click (the metronome) and Loop. Where the row is 460 px or narrower (measured with a container query), Play and *From bar* share the first line, each slider has a line of its own, and the switches close up onto one line. It is hidden on the note map and in print.
 - Anything tappable is at least 44 px tall.
 
 ## Controls
@@ -57,6 +58,8 @@ Choose the control by what the setting is, not by how it looks:
 | Choice chip | One pick from a set too large for a segmented control (the key) | `input[type=radio]` in a `fieldset`, drawn as a chip |
 | Switch | A single on/off setting (rotate positions, notes outside the key, chords) | `input[type=checkbox][role=switch]` |
 | Segmented control | One of two or three named options (melody, view, accidentals in Random mode) | `input[type=radio]` |
+| Slider | A value along a range that applies as it moves (tempo, volume) | `input[type=range]` inside its `label` |
+| Number field | One number from a short range (the bar playback starts from) | `input[type=number]` inside its `label` |
 
 Rules:
 
@@ -66,6 +69,7 @@ Rules:
 - The key chips stand in two rows of seven, major keys over their relative minors, so each column shares a key signature. A line under them spells the signature out ("D major: two sharps, F♯ C♯").
 - The Chords group is a switch with the size chips (2, 3, 4 notes) under it. The chips matter only with chords on, so they are hidden while it is off, like a control of the other melody mode. The hint under them says what the chords will be in the current mode, and warns when no chosen size fits the note values (four notes need quarters; three, quarters or eighths).
 - A control that only one melody mode uses is hidden in the other, not greyed out: the key row and the "Notes outside the key" switch belong to Musical mode, the None / Sharps / Flats choice to Random mode. Both accidentals controls write the same setting, and the sharps-or-flats choice is kept while Musical mode has it switched off.
+- A slider is the native range input, restyled: a 4 px track in `--ink-soft` (5.7:1 or better on every surface) and a round thumb in `--accent` with a paper ring. The input is 44 px tall, so the whole height is the target. Its label is in small letter-spaced capitals, as are the panel's headings. The tempo shows its value beside it as a metronome mark, a Bravura quarter note followed by "= 60", and tells screen readers "60 beats a minute" through `aria-valuetext`. Under `forced-colors` the browser draws its own slider.
 - Focus is shown with `:focus-visible` as a 2 px ring in `--focus`.
 - The real input covers its chip, invisibly, so the whole chip is the click and touch target and the browser's own keyboard handling applies.
 
@@ -78,6 +82,13 @@ Rules:
 
 - A quiet button that reports a finished state ("Saved") is flat and dashed, so it reads as a label rather than something to press. It is marked `aria-disabled`, not `disabled`: a button that disables itself under the finger that pressed it drops keyboard focus to the top of the page.
 - **Deleting needs two presses.** The first press arms the button ("Really delete?", filled oxblood); a second press at least half a second later deletes. A double-click is one gesture: on an unarmed button it only arms, and as the confirming press it deletes that row without arming the next one. A held key does not repeat. The button stays armed until focus leaves it or something else in the dialog is pressed; there is no timer, so nobody loses the confirmation for being slow. It is wide enough for the longer label from the start, so arming moves nothing. There is no undo, so there is no single-press delete.
+
+## Playback
+
+- **Play** becomes **Stop** while the study plays. **P** does the same from anywhere on the score view, except while typing in a field. The status line says where playback started and at what tempo, and says "Stopped." when the reader stops it. It does not announce each note.
+- The sounding note is drawn in `--accent`, the colour a note takes on hover. When playback reaches a line that is off the screen, that line is scrolled to the top of the window, with the lines after it below. The scroll is smooth unless `prefers-reduced-motion` is set.
+- A press on a measure, away from its notes, makes it the bar playback starts from. A press on a note still shows its fingering. While the start bar is not bar 1 it is tinted faintly in `--accent`, and a measure tints more faintly under the pointer. The *From bar* field does the same for the keyboard and for screen readers, since the drawing of the score is hidden from them. If the study is playing, choosing a bar starts it again from there.
+- Tempo and volume apply while the study plays. Tempo, volume and the three switches are remembered. The start bar goes back to 1 for every new study.
 
 ## Library dialog
 

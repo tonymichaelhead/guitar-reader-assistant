@@ -17,6 +17,7 @@ There is no lint, type-check or build command.
 
 - **No dependencies, bundler, framework or TypeScript.** The browser loads the files in `src/` as they are. See `docs/decisions/0001`.
 - **`src/music/` is pure.** No DOM, no `Math.random`, no clock. All randomness comes through the `rng` argument, so a seed reproduces a score. See `docs/decisions/0003`.
+- **`src/audio/timeline.js` and `pluck.js` are pure as well**, so they run in Node; `pluck.js` takes its noise from an `rng`. `player.js` uses Web Audio but not the DOM.
 - **`src/render/layout.js` is pure too.** It turns a Score into coordinates. Only `svg.js`, `draw.js`, `score.js`, `note-map.js` and `tooltip.js` touch the DOM.
 - **Notation is drawn by hand with Bravura glyphs.** Do not add a notation library. See `docs/decisions/0002`.
 - **Fonts in `assets/fonts/` ship unmodified, with their licence texts.** Bravura and Playfair Display have Reserved Font Names: do not subset, convert or rename them.
@@ -29,6 +30,7 @@ There is no lint, type-check or build command.
 - `src/render/glyphs.js` — every SMuFL code point and Bravura metric the renderer uses.
 - `src/music/score-codec.js` and `src/state/library.js` — how a Score is packed for storage, and the saved-studies list in localStorage.
 - `src/export/` — the PDF export. `score-pdf.js` is a second renderer: it draws the same `layoutScore` output as `src/render/draw.js`, into a PDF instead of SVG.
+- `src/audio/` — playback. `timeline.js` turns a Score into timed events, `pluck.js` synthesizes the guitar (Karplus-Strong), and `player.js` schedules them in Web Audio. `src/ui/transport.js` is the row of controls that drives it. See `docs/decisions/0008`.
 - `src/ui/describe.js` — every sentence shown about a study (title, lines under it, plate number). The page, the library and the PDF all take their wording from it.
 
 Units, which are easy to get wrong:
@@ -36,6 +38,7 @@ Units, which are easy to get wrong:
 - Durations are counted in sixteenths: quarter 4, eighth 2, sixteenth 1.
 - A pitch `value` counts semitones of the *written* pitch, so C4 is 48: `octave * 12 + pitch class` for all but the rare spellings that cross an octave (B♯3 has the value of C4). Guitar music sounds an octave lower than written.
 - Layout lengths are SVG units; `SPACE` (12) is one staff space. Write sizes as multiples of `SPACE`, not as bare numbers.
+- For playback, a pitch's `value` is the MIDI number of the note that *sounds*. Written C4 (48) sounds C3, which is MIDI 48. Tempo is in quarter notes a minute, so a sixteenth lasts `15 / bpm` seconds.
 
 ## Conventions
 
@@ -98,7 +101,7 @@ Read the one that matches the work; none is needed for a small fix.
 - `settings.accidentals` is `'none'`, `'sharps'` or `'flats'`. Random mode uses all three. Musical mode only asks whether it is `'none'`: the key does the spelling.
 - The octave of a pitch belongs to its letter: B♯3 has the value of C4. Never derive the octave from `value` alone; use the spelling helpers in `pitch.js`.
 - Only files matching `test/*.test.js` are tests. `test/helpers.js` is shared code.
-- Settings persist in localStorage under `guitar-reading-assistant.settings.v1`. Remove that key to see the defaults again. Saved studies are under `guitar-reading-assistant.library.v1`.
+- Settings persist in localStorage under `guitar-reading-assistant.settings.v1`. Remove that key to see the defaults again. Saved studies are under `guitar-reading-assistant.library.v1`, and tempo, volume and the playback switches under `guitar-reading-assistant.playback.v1`.
 - There are two renderers. A change to how something is drawn in `src/render/draw.js` or `score.js` almost always needs the same change in `src/export/score-pdf.js`, and the other way round.
 - A saved study is described and exported from `score.settings`, the settings it was generated with, not from the settings panel, which may have changed since.
 - Several musical-mode tests assert statistics over many seeds (share of steps, share of chromatic notes). If you retune `TUNING`, expect to revisit them and the figures quoted in `docs/music-generation.md`.

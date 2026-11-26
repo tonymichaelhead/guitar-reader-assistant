@@ -12,6 +12,7 @@ import { loadSettings, saveSettings } from './state/settings.js';
 import { initControls, initPanelToggle } from './ui/controls.js';
 import { describeScore, fileStem, studyName } from './ui/describe.js';
 import { initLibraryDialog } from './ui/library-dialog.js';
+import { initTransport, isTyping } from './ui/transport.js';
 import { updateSummary, updateTitleBlock } from './ui/title-block.js';
 
 const byId = id => document.getElementById(id);
@@ -20,6 +21,7 @@ const status = byId('status');
 const saveButton = byId('saveButton');
 const pdfButton = byId('pdfButton');
 const libraryCount = byId('libraryCount');
+const transportRow = byId('transport');
 const viewInputs = [...document.querySelectorAll('input[name="view"]')];
 
 const settings = loadSettings();
@@ -35,11 +37,14 @@ const announce = message => {
   status.textContent = message;
 };
 
+const transport = initTransport({ getScore: () => score, announce });
+
 // ---- Drawing -------------------------------------------------------------
 function refreshTools() {
   const onScore = view === 'score';
   saveButton.hidden = !onScore;
   pdfButton.hidden = !onScore;
+  transportRow.hidden = !onScore;
   // "Saved" is a state shown on the button, not a disabled control: a button
   // that disables itself under the finger that pressed it drops keyboard focus.
   saveButton.setAttribute('aria-disabled', String(savedId !== null));
@@ -58,11 +63,16 @@ function draw() {
   // Until the fonts have loaded there is no study yet, and nothing to draw.
   if (view === 'score' && !score) return;
   updateTitleBlock({ view, score, settings });
-  if (view === 'score') renderScore(score, sheet, viewWidth);
-  else renderNoteMap(settings, sheet, viewWidth);
+  if (view === 'score') {
+    renderScore(score, sheet, viewWidth);
+    transport.refresh();
+  } else {
+    renderNoteMap(settings, sheet, viewWidth);
+  }
 }
 
 function showScore(next, id = null) {
+  transport.reset(next.measures.length);
   score = next;
   savedId = id;
   scoreIsStale = false;
@@ -87,6 +97,7 @@ function settingsChanged() {
 
 function setView(next) {
   view = next;
+  if (view !== 'score') transport.stop();
   for (const input of viewInputs) input.checked = input.value === view;
   // Back from the note map before the fonts brought the first study: make one
   // now, so the page does not keep showing the map under "Score".
@@ -214,9 +225,11 @@ byId('libraryButton').addEventListener('click', () => {
 document.addEventListener('keydown', event => {
   // Some synthetic key events carry no key at all, and a held key repeats.
   if (typeof event.key !== 'string' || event.repeat) return;
-  if (event.key.toLowerCase() !== 'n' || event.ctrlKey || event.metaKey || event.altKey) return;
-  if (document.querySelector('dialog[open]')) return;
-  requestNewEtude();
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
+  if (document.querySelector('dialog[open]') || isTyping(event.target)) return;
+  const key = event.key.toLowerCase();
+  if (key === 'n') requestNewEtude();
+  else if (key === 'p' && view === 'score') transport.toggle();
 });
 
 // The layout depends on the width available, so re-lay out when it changes.
