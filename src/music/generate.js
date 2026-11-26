@@ -4,10 +4,13 @@
 //   seed, settings,
 //   key (a key id from theory.js, or null: Random mode has no key),
 //   tonality (the key's label, or null),
-//   measures: [{ number, position, notes: [{ pitch, start, dur }] }]
+//   measures: [{ number, position, notes: [{ pitch, start, dur }], harmony? }]
 // }
 // `start` and `dur` are in sixteenths from the start of the measure; `pitch`
 // is { letter, octave, alter, value, fingerings } (see pitch.js, fretboard.js).
+// `harmony`, in Musical mode only, is the measure's chords: [{ start, symbol }],
+// one from the start and perhaps a second from beat 3 (start 8), each symbol
+// a chord of the key (harmony.js).
 import { keyPool, poolFor } from './fretboard.js';
 import { musicalMelody } from './musical-melody.js';
 import { planPositions } from './positions.js';
@@ -40,8 +43,9 @@ export function generateScore(settings, seed) {
   });
 
   let bars;
+  let harmony = null;
   if (musical) {
-    bars = musicalMelody({ pools, positions, settings, key }, rng);
+    ({ bars, harmony } = musicalMelody({ pools, positions, settings, key }, rng));
   } else {
     const rhythm = randomRhythm(settings.noteValues, count, rng);
     bars = randomMelody({ pools, rhythm, maxLeapSteps: settings.maxLeapSteps }, rng);
@@ -52,6 +56,11 @@ export function generateScore(settings, seed) {
     settings: structuredClone(settings),
     key: key ? key.id : null,
     tonality: key ? key.label : null,
-    measures: positions.map((position, i) => ({ number: i + 1, position, notes: bars[i] }))
+    measures: positions.map((position, i) => ({
+      number: i + 1,
+      position,
+      notes: bars[i],
+      ...(harmony ? { harmony: harmony[i] } : {})
+    }))
   };
 }

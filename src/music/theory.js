@@ -90,24 +90,9 @@ export const DEGREE_WEIGHTS = {
   minor: [6.33, 3.52, 5.38, 3.53, 4.75, 3.98, 3.34]
 };
 
-// One chord per measure, written as the chord root's scale degree (0 = I).
-// "open" phrases end away from the tonic (a half cadence); "closed" phrases
-// end on it (an authentic cadence).
-export const PROGRESSIONS = {
-  major: {
-    open: [[0, 0, 3, 4], [0, 3, 0, 4], [0, 5, 3, 4], [0, 1, 4, 4]],
-    closed: [[0, 3, 4, 0], [5, 1, 4, 0], [3, 0, 4, 0], [0, 1, 4, 0]]
-  },
-  minor: {
-    open: [[0, 3, 0, 4], [0, 5, 3, 4], [0, 2, 3, 4]],
-    closed: [[0, 3, 4, 0], [5, 3, 4, 0], [0, 5, 6, 0]]
-  }
-};
-
 // Scale degree (0-6) of a pitch in a key, read from its letter alone: for a
 // chromatic note it is the degree of the letter it is written on.
 export const degreeOf = (pitch, key) =>
   (LETTERS.indexOf(pitch.letter) - LETTERS.indexOf(key.tonic) + 7) % 7;
 
-// Scale degrees of the triad built on a root degree.
-export const chordDegrees = root => [root, (root + 2) % 7, (root + 4) % 7];
+// The chords of a key and the progressions they form are in harmony.js.

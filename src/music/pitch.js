@@ -28,7 +28,8 @@ export function spell(value, prefer = 'sharp') {
 // Same pitch object (fingerings and all) under a different spelling.
 export const respell = (pitch, prefer) => ({ ...pitch, ...spell(pitch.value, prefer) });
 
-const NATURAL_PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+// The pitch class of each letter written plain.
+export const NATURAL_PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 
 // The spelling of a value that carries the given alteration (-1, 0 or +1), or
 // null when there is none: a black key has no plain spelling. Any letter can

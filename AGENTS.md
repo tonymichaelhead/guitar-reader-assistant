@@ -66,7 +66,7 @@ export function randomMelody({ pools, rhythm, maxLeapSteps }, rng) {
 **Ask first**
 
 - Adding a dependency, a build step or a new top-level directory.
-- Changing the Score shape, or a localStorage key or stored format (`settings.js`, `library.js`, `score-codec.js`). People's saved studies must keep opening: a format change needs a new codec version that still reads the old one. The same goes for removing a note from a position in `fretboard.js` (a stored study is checked against those pools when it is read) and for renaming or removing a key id in `theory.js` (a study is stored under the id of its key).
+- Changing the Score shape, or a localStorage key or stored format (`settings.js`, `library.js`, `score-codec.js`). People's saved studies must keep opening: a format change needs a new codec version that still reads the old one. The same goes for removing a note from a position in `fretboard.js` (a stored study is checked against those pools when it is read) and for renaming or removing a key id in `theory.js` (a study is stored under the id of its key) or a chord symbol in `harmony.js` (a study stores its chords by symbol).
 - Changing what Random mode produces. It is deliberately the original algorithm.
 - Replacing or adding fonts.
 

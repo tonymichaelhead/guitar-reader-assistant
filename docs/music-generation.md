@@ -63,14 +63,52 @@ Two words are used below. A **scale note** belongs to the key; in a minor key th
 
 Each measure is given every note of its position, spelled for the key (`keyPool`). The scale notes do all the ordinary work. The chromatic notes are used only when accidentals are on, and only as section 5 allows. In this mode the accidentals setting is a switch: "none" is off, "sharps" and "flats" are both on and give the same study, because the key decides the spelling.
 
-Every rule below is stated in scale degrees and intervals, so the generator treats all keys alike. In positions II to XII, moving the key and the position by the same number of semitones gives the same study, transposed; a test checks it. Two keys are excepted, for one figure (see section 5).
+Every rule below is stated in scale degrees and intervals, so the generator treats all keys alike. In positions II to XII, moving the key and the position by the same number of semitones gives the same study, transposed; a test checks it. Two keys are excepted, for one figure (see section 5), and C♯ minor lacks one chord (section 2).
 
-### 2. Phrases, harmony and cadences
+### 2. Harmony (`harmony.js`)
 
-Four-measure phrases form a double period: the cadences are open, closed, open, closed.
+Four-measure phrases form a double period: the cadences are open, closed, open, closed. Each phrase stands on a chord progression, and the melody follows it whether or not chords are drawn (section 4 and the Chords section below).
 
-- Each phrase takes a chord progression from `theory.js`, one chord per measure, such as I–I–IV–V (open) or I–IV–V–I (closed).
-- A **closed** phrase ends on the tonic. An **open** phrase ends on a note of its last chord other than the tonic (for V: the 2nd, 5th or 7th degree).
+**The phrase model.** A progression opens on the tonic, may prolong it, moves through a predominant chord to the dominant and, in a closed phrase, comes home to the tonic: T → (PD) → D → (T). Functions only move forward; the dominant never goes back to a predominant chord.
+
+**The chords.** Every chord is in root position and is written in stacked thirds on its own letters.
+
+| | Major keys | Minor keys |
+|---|---|---|
+| Always | I, ii, iii, IV, V, V7, vi | i, III, iv, v, VI, VII |
+| With notes outside the key on | secondary dominants V7/V, V7/vi, V7/ii, V7/IV; borrowed iv, ♭VI, ♭VII | V and V7 replace v; V7/iv, V7/V; IV (from the melodic minor); a Picardy third, I, as the very last chord |
+
+Diminished triads (vii°, ii° in minor) are left out: in root position they are rare and awkward to voice. A chord whose letters would need a double sharp or a double flat is not used in that key; of the fourteen keys this removes only V7/V in C♯ minor (it would need F𝄪).
+
+**Which chord may follow which** (a simplified form of Piston's table of usual root progressions):
+
+| From | To (weight) |
+|---|---|
+| I | IV 1, V 0.8, vi 0.8, ii 0.6, V7 0.5, iv 0.5, ♭VI 0.4, ♭VII 0.4, iii 0.3, I 0.3 |
+| ii | V 1, V7 1 |
+| iii | vi 1, IV 0.6 |
+| IV | V 1, V7 0.8, I 0.5, ii 0.5, iv 0.5 |
+| V, V7 | I 1, vi 0.3 (a deceptive move, never at a cadence) |
+| vi | ii 1, IV 1, V 0.5, V7 0.3 |
+| iv | V 1, V7 0.8, I 0.6 |
+| ♭VI | V 1, iv 0.6, V7 0.6 |
+| ♭VII | I 1, IV 0.5 |
+
+Minor keys follow the same table by function: i → iv 1, VI 0.8, V 0.8, v 0.6, III 0.5, V7 0.5, IV 0.5, VII 0.3, i 0.3; III → VI, iv; VI → iv, V, v, V7; iv → V, v, V7, i; V, V7, v → i, VI; VII → III; IV → V, V7.
+
+A secondary dominant may stand wherever its target could, with the weight of that move, and goes only to its target: I → V7/V → V, vi → V7/ii → ii. A chord repeats only across a barline, and only the tonic.
+
+**Cadences.** An open phrase ends on V (in a minor key with notes outside the key off, on v). A closed phrase ends on the tonic, after V or V7 (v in minor with notes outside the key off). In a minor study with notes outside the key on, the last chord of the piece is a Picardy third, a major tonic, about one time in three; never when the last measure cannot play the tonic, since the melody would then end on the minor third that chord contradicts.
+
+**Harmonic rhythm.** The first and last measures of a phrase hold one chord. Each of the two between holds one or two; a second chord takes over at beat 3. Each of these four rhythms has a weight: 1 for one chord per measure, 0.25 for each measure that holds two, so about two phrases in three have one chord per measure.
+
+**Drawing a progression.** Every progression of each rhythm that obeys the table and the cadence is listed once per key. A rhythm's weight is shared among its progressions by the product of their moves, with each secondary dominant or borrowed chord multiplying it by 0.6. That gives, per phrase, 242 open and 150 closed progressions in a major key, 792 and 342 with notes outside the key on; 105 and 42 in a minor key, 324 and 169 with them on. With notes outside the key on, about one phrase in three has a secondary dominant or a borrowed chord. The minor key's major dominant does not count as colour: it is its ordinary dominant.
+
+Each phrase records its chords in the Score, measure by measure (`harmony`).
+
+**Cadence notes.**
+
+- A **closed** phrase ends on the tonic. An **open** phrase ends on a note of its last chord other than the tonic (for V: the 2nd, 5th or 7th degree), and always on a note of the scale.
 - The cadence note is chosen six notes before the end, favouring the nearest candidate, and the walk is steered to arrive on it by step.
 - The third phrase begins with the same first measure as the first phrase, when its position can play it and that measure has no chromatic note in it.
 
@@ -87,7 +125,8 @@ Each note is drawn from the measure's scale notes with weight:
 > stability of its scale degree × register × chord-tone bonus × interval preference × adjustments
 
 - **Stability:** the Krumhansl–Kessler ratings of the seven scale degrees, one row for major keys and one for minor.
-- **Chord tones:** ×2.5 on beats 1 and 3, ×1.4 on beats 2 and 4.
+- **Chord tones:** ×2.5 on beats 1 and 3, ×1.4 on beats 2 and 4. A note is a tone of the chord sounding at that moment as the chord writes it: under V7/V in C, F♯ is one and F♮ is not.
+- **Hard:** the melody never sounds the scale note that the sounding chord alters: no F♮ under V7/V in C, no G♮ under the major dominant of A minor. This is a matter of sound, so every key behaves alike.
 - **Interval preference**, by diatonic distance: repeat 0.12, step 0.55, third 0.20, fourth 0.08, fifth 0.04, sixth 0.02, octave 0.02.
 - **Step inertia:** ×1.5 for continuing a step in the same direction.
 - **After a leap of a fourth or more:** ×3 for stepping back the other way, ×0.4 for carrying on in the same direction.
@@ -106,11 +145,15 @@ A chromatic note decorates the scale; it never replaces it. Each one:
 
 That allows chromatic neighbour notes (G–F♯–G), passing notes (C–C♯–D, B–B♭–A) and leading notes (G♯–A in A minor), and rules out the augmented second.
 
+**Tones of chromatic chords.** A note that the sounding chord itself alters, such as the F♯ of V7/V in C or the G♯ of A minor's major dominant, is a chord tone. It may stand on beat 1 or 3, is written as the chord writes it (on the chord's own letter: B♯ under V7/vi in E major), weighs 5 times as much as other chromatic notes, takes the chord-tone bonus for its beat, and resolves by semitone the way it was altered: up when raised, down when lowered. Its approach is limited as any chromatic note's is.
+
+Whatever a chromatic note resolves to must not contradict the chord sounding under the resolution, and the same goes for each note of the melodic-minor figure below.
+
 **Weights.** A chromatic note weighs 0.07 of a stable step, times the stability of the degree it resolves to. On top of that: ×0.5 when it resolves downward; ×2 for a leading note up to the tonic (in a minor key: the major scale has its own); ×1.5 for a raised 4th up to the 5th; ×1.4 for a lowered 7th down to the 6th in a major key; ×3 when it leads straight into the note a phrase ends on, which is then the only resolution it may have.
 
 **Spelling** (`spellToward` in `theory.js`). A note that rises is written as the letter below its resolution, raised: G♯ to A. A note that falls is written as the letter above, lowered: B♭ to A. "Raised" and "lowered" are relative to the key signature, so the sign on the page is often a natural: in F major the raised 4th is B♮ (to C), in G major the lowered 7th is F♮ (to E).
 
-Double sharps and double flats are never written, nor E♯, B♯, C♭ or F♭. Where the rule above would need one, the note is written on its resolution's own letter with that letter's sign cancelled: F♮ to F♯ in D major (not E♯), G♮ to G♯ in A major (not F double sharp), B♮ to B♭ in F major (not C♭). The one exception is the leading note of a minor key, which is always the seventh letter raised: E♯ in F♯ minor, B♯ in C♯ minor. These are this project's choices for easy reading (decision record 6); a strict speller would write the E♯ every time.
+Double sharps and double flats are never written, nor E♯, B♯, C♭ or F♭. Where the rule above would need one, the note is written on its resolution's own letter with that letter's sign cancelled: F♮ to F♯ in D major (not E♯), G♮ to G♯ in A major (not F double sharp), B♮ to B♭ in F major (not C♭). The exceptions are the leading note of a minor key, which is always the seventh letter raised: E♯ in F♯ minor, B♯ in C♯ minor; and a tone of a chromatic chord, which keeps the chord's letter (above). These are this project's choices for easy reading (decision records 6 and 7); a strict speller would write the E♯ every time.
 
 One consequence: in E major and C♯ minor the figure D♯–E♯–F♯ would be written D♯–F♮–F♯, a diminished third on the page. It is left out. This is the only place where a key behaves differently from the others.
 
@@ -127,13 +170,13 @@ Measured over 200 seeds in each of the fourteen keys, in position V with all str
 | Setting | Steps | Repeats | Leaps | Chromatic notes |
 |---|---|---|---|---|
 | quarters, accidentals off | 66% (62–69) | 7% (6–9) | 27% (25–29) | 0% |
-| quarters, accidentals on | 69% (66–71) | 7% (6–9) | 24% (23–26) | 6% (5–8) |
-| eighths + sixteenths, accidentals on | 81% (80–82) | 4% (3–4) | 16% (14–17) | 8% (5–10) |
-| sixteenths, accidentals on | 87% (86–89) | 2% (2–3) | 11% (9–12) | 9% (6–11) |
+| quarters, accidentals on | 69% (65–71) | 7% (6–9) | 24% (23–27) | 7% (5–9) |
+| eighths + sixteenths, accidentals on | 81% (79–82) | 4% (3–4) | 15% (14–17) | 9% (5–12) |
+| sixteenths, accidentals on | 87% (85–88) | 2% (2–3) | 11% (9–12) | 10% (6–14) |
 
-The keys differ only because position V sits differently against each scale: which of its notes fall in range, and which on the four missing frets. C major alone gives 67%, 7%, 26% in the first row and 70%, 6%, 24%, 6% in the second.
+The keys differ only because position V sits differently against each scale: which of its notes fall in range, and which on the four missing frets. C major alone gives 67%, 7%, 26% in the first row and 69%, 6%, 25%, 6% in the second. Against the fixed progressions used before the phrase model, the figures hardly moved; the chromatic share rose by about a point, from the tones of chromatic chords.
 
-Every study in every key ended on its tonic. Between 97% and 99% arrived there by step, depending on the setting. The lowest single figure was 165 studies of 200, for A major in sixteenths: position V has neither the B4 above one of its tonics nor the G♯5 below another, so the last interval is sometimes a third.
+Every study in every key ended on its tonic. Between 96% and 99% arrived there by step, depending on the setting. The lowest single figure was 157 studies of 200, for A major in sixteenths: position V has neither the B4 above one of its tonics nor the G♯5 below another, so the last interval is sometimes a third.
 
 ## Why these rules
 
@@ -146,6 +189,11 @@ The principles come from empirical studies of melody and from tonal pedagogy. Th
 - **Some scale degrees are more stable than others.** The Krumhansl–Kessler key profiles, as tabulated at https://www.cs.oswego.edu/~sjenks/COG316/keyKrum/Krumhansl1
 - **Leap limits, no tritones or sevenths, a single climax.** Species-counterpoint melody rules — https://intmus.github.io/inttheory/05-counterpoint-embell-shapes/b2-cantfirmand1st.html
 - **Periods and cadences.** An open phrase answered by a closed one — https://musictheory.pugetsound.edu/mt21c/PeriodForm.html
+- **The phrase model: tonic, predominant, dominant, tonic, moving only forward.** Open Music Theory, "Performing Harmonic Analysis Using the Phrase Model" — https://viva.pressbooks.pub/openmusictheory/chapter/performing-harmonic-analysis-using-the-phrase-model/
+- **Which root progressions are usual.** Walter Piston, *Harmony*, "Table of Usual Root Progressions". The table of moves above is a simplified form of it, with the phrase model's rule that the dominant does not go back.
+- **Secondary dominants: a dominant seventh on the fifth above any major or minor triad of the key, resolving to it.** Hutchinson, *Music Theory for the 21st-Century Classroom*, chapter 17 — https://musictheory.pugetsound.edu/mt21c/SecondaryDominants.html
+- **Borrowed chords: iv, ♭VI and ♭VII from the parallel minor change a chord's colour, not its function.** Open Music Theory, "Modal Mixture" — https://viva.pressbooks.pub/openmusictheory/chapter/modal-mixture/
+- **A minor piece may end on a major tonic, the Picardy third.** https://en.wikipedia.org/wiki/Picardy_third
 - **Chord tones on strong beats; passing and neighbour notes approached and left by step.** https://intmus.github.io/inttheory21-22/09-non-chord-tones/a1-nonchordtonespt1.html
 - **Chromatic notes resolve by semitone in the direction of their alteration**, and a leading note keeps its own letter even where that is harder to read (B♯ before C♯). Magnuson, *Sound Patterns*, chapter 37 — https://tobyrush.com/soundpatterns/chromaticIII/linearchrom.html
 - **Melodic minor: the 6th and 7th degrees are raised going up, and the natural minor comes back down.** Hutchinson, *Music Theory for the 21st-Century Classroom*, 3.1 — https://musictheory.pugetsound.edu/mt21c/MinorScales.html
@@ -161,3 +209,4 @@ The principles come from empirical studies of melody and from tonal pedagogy. Th
 - Rests, ties, dotted rhythms, other metres.
 - Tendency-tone resolution (7 to 1, 4 to 3) as an explicit rule.
 - Sequences (a motif repeated a step higher or lower); only the literal return of the opening measure is implemented.
+- Inverted chords, the cadential six-four, diminished and augmented-sixth chords, modulation.

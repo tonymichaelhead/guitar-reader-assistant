@@ -1,19 +1,18 @@
 // Musical mode: still random, but shaped by melody-writing conventions.
 // See docs/music-generation.md for the reasoning and sources behind each rule.
 //
-// Layers: the key -> phrases with a chord per measure and a cadence each
-// -> a shared rhythm -> pitches from a weighted random walk -> several
+// Layers: the key -> a shared rhythm -> phrases with a progression and a
+// cadence each (harmony.js) -> pitches from a weighted random walk -> several
 // candidate walks per phrase, of which one of the best-shaped is kept.
 //
 // Two words used throughout. A "scale" note belongs to the key; a "chromatic"
 // note does not. Neither is about the sign a note carries: in D major F sharp
 // is a scale note and F natural the chromatic one. Ask `inKey`, never `alter`.
-import { diatonicIndex } from './pitch.js';
-import { pick, weightedPick } from './rng.js';
+import { chordAt, isChordTone, planHarmony } from './harmony.js';
+import { diatonicIndex, spellOnLetter } from './pitch.js';
+import { weightedPick } from './rng.js';
 import { barSlots, musicalRhythm } from './rhythm.js';
-import {
-  DEGREE_WEIGHTS, PHRASE_LENGTH, PROGRESSIONS, chordDegrees, degreeOf, inKey, spellToward
-} from './theory.js';
+import { DEGREE_WEIGHTS, PHRASE_LENGTH, degreeOf, inKey, spellToward } from './theory.js';
 
 // Starting values, tuned by ear and by the statistics checked in the tests.
 export const TUNING = {
@@ -35,6 +34,7 @@ export const TUNING = {
   loweredSeventh: 1.4,       // down to the sixth degree, in major
   chromaticCadence: 3,       // straight into the note a phrase ends on
   melodicMinor: 1.5,         // the rising figure 5, raised 6, raised 7, 1
+  chromaticChordTone: 5,     // a note the sounding chord itself alters (F sharp under V7/V in C)
   candidatesPerPhrase: 24
 };
 
@@ -45,8 +45,20 @@ const gaussian = (x, sigma) => Math.exp(-(x * x) / (2 * sigma * sigma));
 const stepsBetween = (from, to) =>
   diatonicIndex(to) - diatonicIndex(from) || Math.sign(to.value - from.value);
 
+// The chord sounding under a slot of a phrase.
+const chordFor = (phrase, slot) => chordAt(phrase.chords[slot.bar - phrase.firstBar], slot.start);
+
+// True when the pitch sounds the scale note that the chord alters: F natural
+// against the F sharp of V7/V in C major. The melody never does that. It is a
+// matter of sound, not of spelling, so every key behaves alike. Chord tones
+// the key leaves as they are are not checked: a chromatic passing note
+// against a plain chord tone is ordinary.
+const clashes = (chord, pitch) => chord.tones.some(t =>
+  t.alter !== 0 && (t.pc - t.alter + 12) % 12 === pitch.value % 12);
+
 // `pools` holds, for each measure, every note of its position spelled for
-// `key` (keyPool in fretboard.js). Returns each measure's notes.
+// `key` (keyPool in fretboard.js). Returns each measure's notes, and its
+// harmony: [{ start, symbol }], one entry per chord.
 export function musicalMelody({ pools, positions, settings, key }, rng) {
   // 'sharps' and 'flats' both mean on (the key does the spelling), and so does
   // true, which is how the setting was stored before it had three values.
@@ -66,7 +78,8 @@ export function musicalMelody({ pools, positions, settings, key }, rng) {
   });
 
   const rhythm = musicalRhythm(settings.noteValues, bars.length, PHRASE_LENGTH, rng);
-  const phrases = planPhrases(bars.length, key, rhythm, rng);
+  const tonicAtEnd = bars[bars.length - 1].scale.some(p => degreeOf(p, key) === 0);
+  const phrases = planPhrases(bars.length, key, rhythm, { chromatic, tonicAtEnd }, rng);
 
   const peak = Math.max(...DEGREE_WEIGHTS[key.mode]);
   const ctx = {
@@ -96,24 +109,26 @@ export function musicalMelody({ pools, positions, settings, key }, rng) {
     }
   });
 
-  return out;
+  const harmony = [];
+  for (const phrase of phrases) {
+    phrase.chords.forEach((chords, b) => {
+      harmony[phrase.firstBar + b] = chords.map((chord, k) => ({ start: k * 8, symbol: chord.symbol }));
+    });
+  }
+  return { bars: out, harmony };
 }
 
-// Four-measure phrases alternating open and closed cadences; the last phrase
-// always closes. A short final phrase uses the tail of its chord template.
-function planPhrases(barCount, key, rhythm, rng) {
-  const phrases = [];
-  for (let firstBar = 0; firstBar < barCount; firstBar += PHRASE_LENGTH) {
-    const length = Math.min(PHRASE_LENGTH, barCount - firstBar);
-    const closed = firstBar + length >= barCount || phrases.length % 2 === 1;
-    const template = pick(rng, PROGRESSIONS[key.mode][closed ? 'closed' : 'open']);
+// Four-measure phrases alternating open and closed cadences, each on a
+// progression from harmony.js: `chords` holds each measure's one or two
+// chords. The last phrase always closes.
+function planPhrases(barCount, key, rhythm, { chromatic, tonicAtEnd }, rng) {
+  return planHarmony({ barCount, key, chromatic, tonicAtEnd }, rng).map(({ firstBar, closed, measures }) => {
     const slots = [];
-    for (let b = 0; b < length; b++) {
+    measures.forEach((_, b) => {
       for (const slot of barSlots(rhythm[firstBar + b])) slots.push({ bar: firstBar + b, ...slot });
-    }
-    phrases.push({ firstBar, closed, chords: template.slice(PHRASE_LENGTH - length), slots });
-  }
-  return phrases;
+    });
+    return { firstBar, closed, chords: measures, slots };
+  });
 }
 
 // The register centre of every measure. Each phrase settles in its own part of
@@ -213,12 +228,11 @@ function walkPhrase(ctx, phrase, start, echo, rng) {
 function chooseTarget(ctx, phrase, prev, rng) {
   const lastSlot = phrase.slots[phrase.slots.length - 1];
   const { scale } = ctx.bars[lastSlot.bar];
-  const finalChord = chordDegrees(phrase.chords[phrase.chords.length - 1]);
-  const wanted = phrase.closed ? [0] : finalChord.filter(d => d !== 0);
-  let options = scale.filter(p => wanted.includes(degreeOf(p, ctx.key)));
-  if (!options.length) {
-    options = scale.filter(p => finalChord.includes(degreeOf(p, ctx.key)));
-  }
+  const finalChord = chordFor(phrase, lastSlot);
+  const tonic = p => degreeOf(p, ctx.key) === 0;
+  const inFinal = scale.filter(p => isChordTone(finalChord, p));
+  let options = inFinal.filter(p => (phrase.closed ? tonic(p) : !tonic(p)));
+  if (!options.length) options = inFinal;
   if (!options.length) return null;
   const anchor = prev ? prev.value : ctx.centres[lastSlot.bar];
   return weightedPick(rng, options, options.map(p => Math.exp(-Math.abs(p.value - anchor) / 2.5)));
@@ -262,7 +276,9 @@ function scaleWeight(ctx, phrase, i, state, p) {
   const remaining = slots.length - 1 - i;
   const { prev, move, leaps, prevDur, target } = state;
   const degree = degreeOf(p, ctx.key);
-  const inChord = chordDegrees(phrase.chords[slot.bar - phrase.firstBar]).includes(degree);
+  const chord = chordFor(phrase, slot);
+  if (clashes(chord, p)) return 0; // no F natural against the F sharp of the chord
+  const inChord = isChordTone(chord, p);
 
   // Tonal stability, register, harmony.
   let w = ctx.degreeWeights[degree];
@@ -310,6 +326,11 @@ function scaleWeight(ctx, phrase, i, state, p) {
 // most a whole tone away, sits off the strong beats, and commits the next note
 // to its resolution, the scale note a semitone further on. It is written
 // toward that resolution (spellToward in theory.js).
+//
+// A note that the sounding chord itself alters (the F sharp of V7/V in C, the
+// G sharp of a minor key's major dominant) is a chord tone: it may stand on a
+// strong beat, is written as the chord writes it, is likelier, and resolves
+// the way it was altered, up when raised and down when lowered.
 function chromaticOptions(ctx, phrase, i, state) {
   const { slots } = phrase;
   const slot = slots[i];
@@ -317,26 +338,33 @@ function chromaticOptions(ctx, phrase, i, state) {
   const last = slots.length - 1;
   const { prev, target } = state;
   if (!bar.outside.length || !prev || !inKey(ctx.key, prev) || i >= last) return [];
-  if (slot.start % 8 === 0 || afterShift(ctx, slot)) return [];
+  if (afterShift(ctx, slot)) return [];
 
+  const strong = slot.start % 8 === 0;
+  const chord = chordFor(phrase, slot);
+  const nextChord = chordFor(phrase, slots[i + 1]);
   const next = ctx.bars[slots[i + 1].bar];
   const cadence = i + 1 === last && target;
   const register = value => gaussian(value - ctx.centres[slot.bar], TUNING.registerSigma);
   const options = [];
 
   for (const x of bar.outside) {
+    const tone = chord.tones.find(t => t.alter !== 0 && t.pc === x.value % 12);
+    if (strong && !tone) continue;
     for (const dir of [1, -1]) {
+      if (tone && Math.sign(tone.alter) !== dir) continue;
       const resolution = next.scaleAt.get(x.value + dir);
-      if (!resolution) continue;
+      if (!resolution || clashes(nextChord, resolution)) continue;
       // From the resolution itself (a neighbour note), from the scale note a
       // semitone on the far side (a passing note), or from a whole tone
       // further. This also rules out the augmented second.
       const approach = prev.value - x.value;
       if (approach !== dir && approach !== -dir && approach !== -2 * dir) continue;
       if (cadence && resolution.value !== target.value) continue;
-      const spelling = spellToward(x.value, resolution, ctx.key);
+      const spelling = tone ? spellOnLetter(x.value, tone.letter) : spellToward(x.value, resolution, ctx.key);
       if (!spelling) continue;
       const pitch = { ...x, ...spelling };
+      if (clashes(chord, pitch)) continue;
       // The approach must also read as a step or less. Where E sharp is written
       // as F natural, D sharp before it would stand a diminished third away.
       if (Math.abs(stepsBetween(prev, pitch)) > 1) continue;
@@ -348,6 +376,11 @@ function chromaticOptions(ctx, phrase, i, state) {
       if (dir === 1 && degree === 4) w *= TUNING.raisedFourth;
       if (dir === -1 && degree === 5 && ctx.key.mode === 'major') w *= TUNING.loweredSeventh;
       if (cadence) w *= TUNING.chromaticCadence;
+      if (tone) {
+        w *= TUNING.chromaticChordTone;
+        if (strong) w *= TUNING.strongBeatChordTone;
+        else if (slot.start % 4 === 0) w *= TUNING.weakBeatChordTone;
+      }
       options.push({ pitch, pending: [resolution], weight: w });
     }
   }
@@ -355,13 +388,16 @@ function chromaticOptions(ctx, phrase, i, state) {
   // Melodic minor: the raised sixth appears only on the way up from the fifth
   // degree through the raised seventh to the tonic (E F# G# A in A minor).
   // The pool already writes those two notes as the sixth and seventh letters
-  // raised (D sharp and E sharp in F sharp minor).
-  if (ctx.key.mode === 'minor' && i + 2 <= last && degreeOf(prev, ctx.key) === 4) {
+  // raised (D sharp and E sharp in F sharp minor). None of the three may go
+  // against the chord it sounds over.
+  if (ctx.key.mode === 'minor' && !strong && i + 2 <= last && degreeOf(prev, ctx.key) === 4) {
     const sixth = bar.outsideAt.get(prev.value + 2);
     const seventh = next.outsideAt.get(prev.value + 4);
     const tonic = ctx.bars[slots[i + 2].bar].scaleAt.get(prev.value + 5);
     const closes = i + 2 === last && target;
-    if (sixth && seventh && tonic && !(closes && tonic.value !== target.value)) {
+    const fits = sixth && seventh && tonic && !clashes(chord, sixth) && !clashes(nextChord, seventh) &&
+      !clashes(chordFor(phrase, slots[i + 2]), tonic);
+    if (fits && !(closes && tonic.value !== target.value)) {
       options.push({
         pitch: sixth,
         pending: [seventh, tonic],

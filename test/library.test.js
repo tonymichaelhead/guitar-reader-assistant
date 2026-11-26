@@ -126,12 +126,12 @@ const V1_LIBRARY = `[${V1_MIXOLYDIAN_ENTRY},${V1_PLAIN_ENTRY}]`;
 
 // A later format altogether: fields and shapes this version knows nothing of.
 const LATER_FORMAT = '{"id":"0d9b7c2e-4f1a-4e86-a3d5-6c8e1f7b9a20","savedAt":1795000000000,"data":' +
-  '{"v":3,"seed":2718,"tonality":"E♭ major","key":"Eb","tempo":72,"settings":{"strings":[6,5,4,3,2,1],"capo":3},' +
+  '{"v":4,"seed":2718,"tonality":"E♭ major","key":"Eb","tempo":72,"settings":{"strings":[6,5,4,3,2,1],"capo":3},' +
   '"measures":[{"p":1,"t":"3/4","n":[[51,-1,4,"tie"],[55,0,4],[58,-1,4]]}]}}';
-// A later version whose data happens to read as version 2 would: the label
+// A later version whose data happens to read as this version would: the label
 // alone says it is not for this version.
 const LATER_LABEL = '{"id":"5a8e3f1c-7b2d-4c69-9e0a-1d4f6b8c2e73","savedAt":1795000000001,"data":' +
-  '{"v":3,"seed":5,"tonality":"G major","key":"G","settings":{"strings":[6,5,4,3,2,1]},' +
+  '{"v":4,"seed":5,"tonality":"G major","key":"G","settings":{"strings":[6,5,4,3,2,1]},' +
   '"measures":[{"p":1,"n":[[43,0,4],[45,0,4],[47,0,4],[42,1,4]]}]}}';
 // Version 2 in a key added after this version: E flat major.
 const UNKNOWN_KEY = '{"id":"e2c4a6b8-0d1f-4357-8a9c-bd3e5f7a1c92","savedAt":1795000000002,"data":' +
@@ -201,7 +201,7 @@ test('a saved score comes back note for note', () => {
   ]);
 });
 
-test('a study is saved as version 2, with its key and the spellings the key gave it', () => {
+test('a study is saved as version 3, with its key and the spellings the key gave it', () => {
   // The scores these tests save: without a key, in C major, in F sharp minor.
   assert.deepEqual([A.key, B.key, KEYED.key], [null, 'C', 'F#m']);
   assert.deepEqual(allNotes(KEYED).map(note => pitchName(note.pitch)),
@@ -212,7 +212,7 @@ test('a study is saved as version 2, with its key and the spellings the key gave
   addToLibrary(B, { id: 'b', savedAt: 2 }, storage);
   addToLibrary(KEYED, { id: 'k', savedAt: 3 }, storage);
   const [k, b, a] = stored(storage).map(entry => entry.data);
-  assert.deepEqual([a.v, b.v, k.v], [2, 2, 2]);
+  assert.deepEqual([a.v, b.v, k.v], [3, 3, 3]);
   // A study without a key says so: the field is written, as null.
   assert.deepEqual(Object.keys(a), ['v', 'seed', 'tonality', 'key', 'settings', 'measures']);
   assert.deepEqual([a.key, b.key, k.key], [null, 'C', 'F#m']);
@@ -236,7 +236,7 @@ test('the stored value is a JSON list of { id, savedAt, data } under the library
 });
 
 test('add and remove report exactly what loadLibrary then returns', () => {
-  const storage = memoryStorage(textOf({ id: 'future', savedAt: 9, data: { v: 3 } }));
+  const storage = memoryStorage(textOf({ id: 'future', savedAt: 9, data: { v: 4 } }));
   const steps = [
     () => addToLibrary(A, { id: 'a', savedAt: 3 }, storage),
     () => addToLibrary(B, { id: 'b', savedAt: 1 }, storage),
@@ -327,8 +327,8 @@ test('an id that is not a non-empty string removes nothing, not even entries wit
   // Raw entries of some other format: no id, an id of another kind, or not an
   // object at all. Compared carelessly, undefined would match most of them.
   const unreadable = [
-    { savedAt: 10, data: { v: 3, bars: [] } },
-    { id: null, savedAt: 11, data: { v: 3 } },
+    { savedAt: 10, data: { v: 4, bars: [] } },
+    { id: null, savedAt: 11, data: { v: 4 } },
     { id: '', savedAt: 12, data: encodeScore(A) },
     { id: 9, savedAt: 13, data: encodeScore(A) },
     { id: true, savedAt: 14, data: encodeScore(A) },
@@ -354,8 +354,8 @@ test('an id that is not a non-empty string removes nothing, not even entries wit
 
 test('entries this version cannot read are hidden, and kept through add and remove', () => {
   const unreadable = [
-    { id: 'future', savedAt: 5, data: { v: 3, bars: [[1, 2, 3]], swing: true } },
-    { id: 'later-label', savedAt: 5, data: { ...encodeScore(A), v: 3 } },
+    { id: 'future', savedAt: 5, data: { v: 4, bars: [[1, 2, 3]], swing: true } },
+    { id: 'later-label', savedAt: 5, data: { ...encodeScore(A), v: 4 } },
     { id: 'later-key', savedAt: 5, data: { ...encodeScore(B), key: 'Eb' } },
     { id: 'no-key', savedAt: 5, data: { ...encodeScore(A), key: undefined } },
     { id: 'no-measures', savedAt: 6, data: { ...encodeScore(A), measures: [] } },
@@ -399,7 +399,7 @@ test('studies of a later version, or in a key this version does not know, are hi
   const alone = text => loadLibrary(memoryStorage(`[${text}]`));
   for (const text of hidden) assert.deepEqual(alone(text), []);
   // The version alone hides the second, and the key alone the third.
-  assert.equal(alone(LATER_LABEL.replace('"v":3', '"v":2'))[0].score.key, 'G');
+  assert.equal(alone(LATER_LABEL.replace('"v":4', '"v":2'))[0].score.key, 'G');
   assert.equal(alone(UNKNOWN_KEY.replace('"key":"Eb"', '"key":"Bb"'))[0].score.key, 'Bb');
 
   const a = JSON.stringify(raw('a', 1, A));
@@ -481,9 +481,9 @@ test('version-1 entries are never rewritten: saves and deletions beside them lea
   assert.equal(text(), `[${newA},${V1_MIXOLYDIAN_ENTRY},${V1_PLAIN_ENTRY}]`);
   const { entries } = addToLibrary(KEYED, { id: 'new-k', savedAt: 1790000000001 }, storage);
   assert.equal(text(), `[${newK},${newA},${V1_MIXOLYDIAN_ENTRY},${V1_PLAIN_ENTRY}]`);
-  // The new saves are version 2. The old entries are still version 1, and
+  // The new saves are version 3. The old entries are still version 1, and
   // load as they did before anything was saved beside them.
-  assert.deepEqual(stored(storage).map(entry => entry.data.v), [2, 2, 1, 1]);
+  assert.deepEqual(stored(storage).map(entry => entry.data.v), [3, 3, 1, 1]);
   assert.deepEqual(ids(entries), ['new-k', 'new-a', V1_MIXOLYDIAN_ID, V1_PLAIN_ID]);
   assert.deepEqual(entries.slice(2), before);
 
@@ -496,14 +496,14 @@ test('version-1 entries are never rewritten: saves and deletions beside them lea
   assert.equal(text(), `[${V1_MIXOLYDIAN_ENTRY}]`);
 });
 
-test('a study loaded from a version-1 entry and saved again is the same study, stored as version 2', () => {
+test('a study loaded from a version-1 entry and saved again is the same study, stored as version 3', () => {
   const storage = memoryStorage(V1_LIBRARY);
   const [{ score }] = loadLibrary(storage);
   const result = addToLibrary(score, { id: 'again', savedAt: 1790000000000 }, storage);
   assert.deepEqual(result.entries[0], { id: 'again', savedAt: 1790000000000, score });
 
   const [again, old] = stored(storage);
-  assert.deepEqual([again.data.v, again.data.key, again.data.tonality], [2, null, 'G Mixolydian']);
+  assert.deepEqual([again.data.v, again.data.key, again.data.tonality], [3, null, 'G Mixolydian']);
   assert.deepEqual([old.data.v, 'key' in old.data, old.data.tonality], [1, false, 'G Mixolydian']);
   assert.deepEqual(again.data.measures, old.data.measures);
   // It is stored with the settings it was loaded with, the up-to-date ones.
@@ -626,7 +626,7 @@ test('removing from a corrupt stored value finds nothing and leaves it alone', (
 });
 
 test('a full storage reports "quota" and keeps what it had', () => {
-  const before = textOf(raw('a', 1, A), { id: 'future', savedAt: 2, data: { v: 3 } });
+  const before = textOf(raw('a', 1, A), { id: 'future', savedAt: 2, data: { v: 4 } });
   for (const error of QUOTA_ERRORS) {
     const storage = refusingStorage(error, before);
     assert.deepEqual(addToLibrary(B, { id: 'b', savedAt: 3 }, storage), QUOTA, inspect(error));
@@ -824,7 +824,7 @@ test('the same calls always store the same text, with the id and time given', ()
 });
 
 test('loading does not write, and what it returns is not shared between calls', () => {
-  const storage = memoryStorage(textOf(raw('a', 1, A), { id: 'future', savedAt: 2, data: { v: 3 } }));
+  const storage = memoryStorage(textOf(raw('a', 1, A), { id: 'future', savedAt: 2, data: { v: 4 } }));
   const first = loadLibrary(storage);
   first[0].score.settings.strings.length = 0;
   first[0].score.measures.length = 0;

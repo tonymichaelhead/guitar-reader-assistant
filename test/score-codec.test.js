@@ -37,11 +37,25 @@ const encodingV1 = (n, overrides = {}) => ({
 const encodingV2 = (n, overrides = {}) => ({
   v: 2, seed: 7, tonality: null, key: null, settings: SETTINGS, measures: [{ p: 1, n }], ...overrides
 });
-// A rule the two versions share is checked on each of them: `encoding` makes
-// the encoding of the version under test.
-const bothVersions = (name, body) => {
+const encodingV3 = (n, overrides = {}) => ({
+  v: 3, seed: 7, tonality: null, key: null, settings: SETTINGS, measures: [{ p: 1, n }], ...overrides
+});
+// A rule the versions share is checked on each of them: `encoding` makes the
+// encoding of the version under test.
+const everyVersion = (name, body) => {
   test(`version 1: ${name}`, () => body(encodingV1));
   test(`version 2: ${name}`, () => body(encodingV2));
+  test(`version 3: ${name}`, () => body(encodingV3));
+};
+
+// What version 2 would have stored for a score with nothing in it that only
+// version 3 can hold: the same thing without the harmony, labelled 2.
+const asVersion2 = data => ({ ...data, v: 2, measures: data.measures.map(({ p, n }) => ({ p, n })) });
+// What a study read by any version is stored as when it is saved again.
+const savedAgain = data => {
+  if (data.v === 3) return data;
+  const plain = { ...data, v: CODEC_VERSION, measures: data.measures.map(({ p, n }) => ({ p, n })) };
+  return data.v === 1 ? { ...plain, key: null } : plain;
 };
 
 const QUARTERS = [[40, 0, 4], [41, 0, 4], [43, 0, 4], [45, 0, 4]]; // E3 F3 G3 A3
@@ -63,6 +77,8 @@ const SPELLINGS = {
     { 1: 'F', [-1]: 'G' }, { 0: 'G' }, { 1: 'G', [-1]: 'A' }, { 0: 'A' }, { 1: 'A', [-1]: 'B' }, { 0: 'B', [-1]: 'C' }
   ]
 };
+// Version 3 spells exactly as version 2.
+SPELLINGS[3] = SPELLINGS[2];
 const ALTERS = [-1, 0, 1];
 // The letter and octave a version reads [value, alter] as, or null when the
 // version has no such spelling. The octave is the letter's: B sharp belongs to
@@ -313,12 +329,12 @@ for (const fixture of V1_FIXTURES) {
   });
 }
 
-test('a version-1 study saved again is stored as version 2 without a key, and is the same study', () => {
+test('a version-1 study saved again is stored as the current version without a key, and is the same study', () => {
   for (const fixture of V1_FIXTURES) {
     const stored = JSON.parse(fixture.text);
     const score = decodeScore(stored);
     const again = throughJson(encodeScore(score));
-    assert.deepEqual(again, { ...stored, v: 2, key: null }, fixture.name);
+    assert.deepEqual(again, { ...stored, v: CODEC_VERSION, key: null }, fixture.name);
     assert.deepEqual(decodeScore(again), score, fixture.name);
   }
 });
@@ -437,7 +453,7 @@ test('a study in any key survives the round trip, with every spelling the key us
       for (const strings of [ALL_STRINGS, [6, 5, 4], [3, 2, 1], [2]]) {
         const score = keyedScore(key.id, position, strings);
         const encoded = encodeScore(score);
-        assert.equal(encoded.v, 2);
+        assert.equal(encoded.v, CODEC_VERSION);
         assert.equal(encoded.key, key.id);
         assert.deepEqual(roundTrip(score), score, `${key.label}, position ${position}, strings ${strings}`);
         notes += allNotes(score).length;
@@ -468,8 +484,8 @@ test('the spellings a key calls for come back as written', () => {
 
 // ---- The encoding --------------------------------------------------------
 
-test('the encoding holds version, seed, tonality, key, settings and one [value, alter, duration] per note', () => {
-  assert.equal(CODEC_VERSION, 2);
+test('the encoding holds version, seed, tonality, key, settings and one [value, alter, duration] per note, and the harmony of a study in a key', () => {
+  assert.equal(CODEC_VERSION, 3);
   const scores = [
     ...MODES.map(mode => scoreWith({ ...mode, noteValues: ALL_VALUES, positions: [2, 8], rotatePositions: true }, 4)),
     scoreWith({ melody: 'musical', key: 'Gm', noteValues: ALL_VALUES }, 4),
@@ -479,16 +495,20 @@ test('the encoding holds version, seed, tonality, key, settings and one [value, 
   for (const score of scores) {
     const data = encodeScore(score);
     assert.deepEqual(Object.keys(data), ['v', 'seed', 'tonality', 'key', 'settings', 'measures']);
-    assert.equal(data.v, 2);
+    assert.equal(data.v, 3);
     assert.equal(data.seed, score.seed);
     assert.equal(data.tonality, score.tonality);
     assert.equal(data.key, score.key);
     assert.deepEqual(data.settings, score.settings);
     assert.equal(data.measures.length, score.measures.length);
     data.measures.forEach((measure, i) => {
-      const { position, notes } = score.measures[i];
+      const { position, notes, harmony } = score.measures[i];
       // No measure number, no starts, no letters, no fingerings.
-      assert.deepEqual(measure, { p: position, n: notes.map(n => [n.pitch.value, n.pitch.alter, n.dur]) });
+      const n = notes.map(note => [note.pitch.value, note.pitch.alter, note.dur]);
+      assert.deepEqual(measure, harmony ? { p: position, n, h: harmony.map(c => [c.start, c.symbol]) } : { p: position, n });
+      // A generated study in a key (the ones of seed 4) has its harmony in
+      // every measure; Random mode and the hand-written studies have none.
+      assert.equal(Boolean(harmony), score.seed === 4 && score.settings.melody === 'musical');
     });
     // Nothing in it is changed by a trip through JSON.
     assert.deepEqual(throughJson(data), data);
@@ -529,7 +549,7 @@ test('settings are stored as they are, and copied in both directions', () => {
 
 // ---- Decoding: what the two versions share -------------------------------
 
-bothVersions('a hand-written encoding decodes to the notes it names', encoding => {
+everyVersion('a hand-written encoding decodes to the notes it names', encoding => {
   // E3 open, F#3, Gb3 (the same fret), then E5 open, F5 and F5 again.
   const n = [[40, 0, 4], [42, 1, 4], [42, -1, 4], [64, 0, 2], [65, 0, 1], [65, 0, 1]];
   const score = decodeScore(encoding(n, { seed: 123, tonality: 'A minor' }));
@@ -557,7 +577,7 @@ bothVersions('a hand-written encoding decodes to the notes it names', encoding =
   assert.deepEqual(Object.keys(score).sort(), ['key', 'measures', 'seed', 'settings', 'tonality']);
 });
 
-bothVersions('measures are numbered from one and starts are the running sum of the durations', encoding => {
+everyVersion('measures are numbered from one and starts are the running sum of the durations', encoding => {
   const data = encoding(null, {
     measures: [{ p: 1, n: QUARTERS }, { p: 5, n: [[57, 0, 2], [57, 0, 2], [60, 0, 4], [62, 0, 1], [62, 0, 1], [64, 0, 2], [57, 0, 4]] }]
   });
@@ -566,7 +586,7 @@ bothVersions('measures are numbered from one and starts are the running sum of t
   assert.deepEqual(score.measures[1].notes.map(n => n.start), [0, 2, 4, 8, 9, 10, 12]);
 });
 
-bothVersions('a study may be shorter or longer than the sixteen measures generated today', encoding => {
+everyVersion('a study may be shorter or longer than the sixteen measures generated today', encoding => {
   for (const count of [1, 2, 15, 16, 17, 40, 200]) {
     const score = decodeScore(encoding(null, { measures: new Array(count).fill({ p: 1, n: QUARTERS }) }));
     assert.deepEqual(score.measures.map(m => m.number), Array.from({ length: count }, (_, i) => i + 1));
@@ -574,7 +594,7 @@ bothVersions('a study may be shorter or longer than the sixteen measures generat
   }
 });
 
-bothVersions('fingerings come from the fretboard, narrowed to the enabled strings', encoding => {
+everyVersion('fingerings come from the fretboard, narrowed to the enabled strings', encoding => {
   // B4 is the one note first position offers twice: fourth fret of the third
   // string, or the open second string.
   const b4 = strings => encoding(new Array(4).fill([59, 0, 4]), { settings: { strings } });
@@ -589,7 +609,7 @@ bothVersions('fingerings come from the fretboard, narrowed to the enabled string
   assertRefused(b4([1]), 'B4 lies on disabled strings only');
 });
 
-bothVersions('extra fields are ignored and do not reach the score', encoding => {
+everyVersion('extra fields are ignored and do not reach the score', encoding => {
   const data = encoding(QUARTERS, { title: 'Study', measures: [{ p: 1, n: QUARTERS, number: 99, start: 5 }] });
   assert.deepEqual(decodeScore(data), decodeScore(encoding(QUARTERS)));
   // Nor does anything a triple cannot hold: a fingering written into storage
@@ -598,7 +618,7 @@ bothVersions('extra fields are ignored and do not reach the score', encoding => 
   assert.deepEqual(decodeScore(smuggled), decodeScore(encoding(QUARTERS)));
 });
 
-bothVersions('the seed must be a non-negative safe integer', encoding => {
+everyVersion('the seed must be a non-negative safe integer', encoding => {
   for (const seed of [0, 1, 9999, 4294967295, Number.MAX_SAFE_INTEGER]) {
     assert.equal(decodeScore(encoding(QUARTERS, { seed })).seed, seed);
   }
@@ -607,7 +627,7 @@ bothVersions('the seed must be a non-negative safe integer', encoding => {
   }
 });
 
-bothVersions('the tonality must be a string or null', encoding => {
+everyVersion('the tonality must be a string or null', encoding => {
   // Whatever label a version once gave, modes no longer on offer included.
   for (const tonality of [null, '', 'C major', 'F♯ Phrygian', 'G Mixolydian', 'D Dorian', 'B♭ major']) {
     assert.equal(decodeScore(encoding(QUARTERS, { tonality })).tonality, tonality);
@@ -617,7 +637,7 @@ bothVersions('the tonality must be a string or null', encoding => {
   }
 });
 
-bothVersions('settings must be a plain object naming distinct strings from 1 to 6', encoding => {
+everyVersion('settings must be a plain object naming distinct strings from 1 to 6', encoding => {
   for (const strings of [[6], [1], [1, 6], [2, 4], [1, 2, 3, 4, 5, 6]]) {
     const score = decodeScore(encoding(lowestNote(1, strings), { settings: { strings, later: true } }));
     assert.deepEqual(score.settings, { strings, later: true });
@@ -639,7 +659,7 @@ bothVersions('settings must be a plain object naming distinct strings from 1 to 
   for (const strings of bad) assertRefused(onSixth({ strings }), `strings ${inspect(strings)}`);
 });
 
-bothVersions('settings are handed back as stored, old or unknown values included', encoding => {
+everyVersion('settings are handed back as stored, old or unknown values included', encoding => {
   // The codec reads the strings and nothing else: the old accidentals switch,
   // a missing key and a key that does not exist all pass through, for
   // sanitize to deal with.
@@ -651,7 +671,7 @@ bothVersions('settings are handed back as stored, old or unknown values included
   }
 });
 
-bothVersions('measures must be a non-empty list of objects with a position and notes', encoding => {
+everyVersion('measures must be a non-empty list of objects with a position and notes', encoding => {
   for (const measures of [undefined, null, [], {}, 'x', 16, [null], [[]], ['x'], [{}], [{ p: 1 }], [{ n: QUARTERS }]]) {
     assertRefused(encoding(QUARTERS, { measures }), `measures ${inspect(measures)}`);
   }
@@ -666,7 +686,7 @@ bothVersions('measures must be a non-empty list of objects with a position and n
   assertRefused(encoding(null, { measures: [measure, measure, null] }), 'null third measure');
 });
 
-bothVersions('the position must be a whole number from 1 to 12', encoding => {
+everyVersion('the position must be a whole number from 1 to 12', encoding => {
   for (const p of POSITION_NUMBERS) {
     const data = encoding(null, { measures: [{ p, n: lowestNote(p, SETTINGS.strings) }] });
     assert.equal(decodeScore(data).measures[0].position, p);
@@ -686,7 +706,7 @@ bothVersions('the position must be a whole number from 1 to 12', encoding => {
   }
 });
 
-bothVersions('notes must be triples of whole numbers with a duration of 1, 2 or 4', encoding => {
+everyVersion('notes must be triples of whole numbers with a duration of 1, 2 or 4', encoding => {
   const withFirst = triple => encoding([triple, ...QUARTERS.slice(1)]);
   assert.ok(decodeScore(withFirst([40, 0, 4])));
   const bad = [
@@ -699,7 +719,7 @@ bothVersions('notes must be triples of whole numbers with a duration of 1, 2 or 
   for (const triple of bad) assertRefused(withFirst(triple), `triple ${inspect(triple)}`);
 });
 
-bothVersions('a measure must last exactly four beats', encoding => {
+everyVersion('a measure must last exactly four beats', encoding => {
   const E = dur => [40, 0, dur];
   const fill = durs => encoding(durs.map(E));
   for (const durs of [[4, 4, 4, 4], [2, 2, 2, 2, 2, 2, 2, 2], new Array(16).fill(1), [4, 2, 2, 1, 1, 2, 2, 1, 1]]) {
@@ -710,7 +730,7 @@ bothVersions('a measure must last exactly four beats', encoding => {
   }
 });
 
-bothVersions('only quarters, eighths and sixteenths are accepted, even where another value would fit', encoding => {
+everyVersion('only quarters, eighths and sixteenths are accepted, even where another value would fit', encoding => {
   const fill = durs => encoding(durs.map(dur => [40, 0, dur]));
   // A dotted eighth inside one beat, halves of a sixteenth, a half note, a whole note.
   const fitting = [
@@ -723,7 +743,7 @@ bothVersions('only quarters, eighths and sixteenths are accepted, even where ano
   }
 });
 
-bothVersions('no note may cross a beat', encoding => {
+everyVersion('no note may cross a beat', encoding => {
   const fill = durs => encoding(durs.map(dur => [40, 0, dur]));
   // Each of these adds up to four beats and still ties a note over a beat.
   for (const durs of [[2, 4, 2, 4, 4], [1, 4, 1, 2, 4, 4], [1, 1, 1, 2, 1, 2, 4, 4], [4, 4, 2, 1, 2, 1, 2], [4, 4, 1, 1, 1, 2, 1, 2]]) {
@@ -732,7 +752,7 @@ bothVersions('no note may cross a beat', encoding => {
   }
 });
 
-bothVersions('a note must be playable in its measure\'s position', encoding => {
+everyVersion('a note must be playable in its measure\'s position', encoding => {
   for (const position of POSITION_NUMBERS) {
     const playable = new Set(poolFor(position, { accidentals: 'sharps', strings: SETTINGS.strings }).map(p => p.value));
     for (let value = 30; value <= 90; value++) {
@@ -743,7 +763,7 @@ bothVersions('a note must be playable in its measure\'s position', encoding => {
   }
 });
 
-bothVersions('a stored -0 is read as the 0 it stands for', encoding => {
+everyVersion('a stored -0 is read as the 0 it stands for', encoding => {
   // JSON has a -0, though no encoder writes one. It is not the same number as
   // 0, and a pitch that carried it would not equal the pitch that was saved.
   const stored = JSON.parse(JSON.stringify(encoding(QUARTERS)).replace('[40,0,4]', '[40,-0,4]'));
@@ -753,7 +773,7 @@ bothVersions('a stored -0 is read as the 0 it stands for', encoding => {
   assert.ok(Object.is(score.measures[0].notes[0].pitch.alter, 0));
 });
 
-bothVersions('holes in a list are refused, not skipped', encoding => {
+everyVersion('holes in a list are refused, not skipped', encoding => {
   // The notes are on the sixth string, so the hole is all that is wrong here.
   assertRefused(encoding(lowestNote(1, [6]), { settings: { strings: [6, , 4] } }), 'strings');
   assertRefused(encoding(null, { measures: [{ p: 1, n: QUARTERS }, , { p: 1, n: QUARTERS }] }), 'measures');
@@ -762,7 +782,7 @@ bothVersions('holes in a list are refused, not skipped', encoding => {
   assertRefused(encoding(null, { measures: new Array(16) }), 'nothing but holes');
 });
 
-bothVersions('data that answers differently the second time is judged by what is used', encoding => {
+everyVersion('data that answers differently the second time is judged by what is used', encoding => {
   // Settings that are a plain object when checked and a list when taken. The
   // notes are on the sixth string, so the list alone is what must be refused.
   const onSixth = settings => encoding(lowestNote(1, [6]), { settings });
@@ -797,18 +817,23 @@ bothVersions('data that answers differently the second time is judged by what is
 
 // ---- Decoding: where the versions differ ---------------------------------
 
-test('versions 1 and 2 are read, and nothing else passes for a version', () => {
+test('versions 1, 2 and 3 are read, and nothing else passes for a version', () => {
   assert.ok(decodeScore(encodingV1(QUARTERS)));
   assert.ok(decodeScore(encodingV2(QUARTERS)));
+  assert.ok(decodeScore(encodingV3(QUARTERS)));
   // A later version may mean something else by the same fields, so its data is
   // refused however well it reads, and with it everything that is not quite a
   // version number.
-  const others = [0, 3, 4, 99, -1, -2, 1.5, 2.5, '1', '2', 'v2', true, false, null, undefined, NaN, Infinity, [1], [2], { v: 2 }, 1n, 2n];
+  const others = [
+    0, 4, 5, 99, -1, -2, 1.5, 2.5, 3.5, '1', '2', '3', 'v2', 'v3', true, false, null, undefined, NaN, Infinity,
+    [1], [2], [3], { v: 2 }, 1n, 2n, 3n
+  ];
   for (const v of others) {
     assertRefused(encodingV1(QUARTERS, { v }), `v ${inspect(v)} on a version-1 encoding`);
     assertRefused(encodingV2(QUARTERS, { v }), `v ${inspect(v)} on a version-2 encoding`);
+    assertRefused(encodingV3(QUARTERS, { v }), `v ${inspect(v)} on a version-3 encoding`);
   }
-  for (const encoding of [encodingV1, encodingV2]) {
+  for (const encoding of [encodingV1, encodingV2, encodingV3]) {
     const unlabelled = encoding(QUARTERS);
     delete unlabelled.v;
     assertRefused(unlabelled, 'no version at all');
@@ -915,7 +940,7 @@ test('version 1: alter must agree with the pitch: plain white keys, sharp or fla
   assert.deepEqual(sharp.fingerings, flat.fingerings);
 });
 
-bothVersions('every note of every position is read as the letter its alteration names, or refused', encoding => {
+everyVersion('every note of every position is read as the letter its alteration names, or refused', encoding => {
   const { v } = encoding(QUARTERS);
   let read = 0;
   let refused = 0;
@@ -978,17 +1003,51 @@ test('a version label decides how the rest is read', () => {
   const awkward = throughJson(encodeScore(keyedScore('C#m', 1)));
   assert.ok(decodeScore(awkward));
   assertRefused({ ...awkward, v: 1 }, 'C sharp minor with its B sharp under a version-1 label');
+  // Version-3 data under a version-2 label: version 2 has no harmony, and does
+  // not look for one, so the study opens without it.
+  const withHarmony = throughJson(encodeScore(scoreWith({ melody: 'musical', key: 'D' }, 3)));
+  const { measures, ...rest } = decodeScore(withHarmony);
+  assert.deepEqual(decodeScore({ ...withHarmony, v: 2 }),
+    { ...rest, measures: measures.map(({ harmony, ...measure }) => measure) });
+});
+
+test('version 3: a measure may name its chords, one from the start and one from beat 3', () => {
+  const inG = (h, overrides = {}) => encodingV3(QUARTERS, { key: 'G', tonality: 'G major', measures: [{ p: 1, n: QUARTERS, h }], ...overrides });
+  assert.deepEqual(decodeScore(inG([[0, 'I']])).measures[0].harmony, [{ start: 0, symbol: 'I' }]);
+  assert.deepEqual(decodeScore(inG([[0, 'ii'], [8, 'V7']])).measures[0].harmony,
+    [{ start: 0, symbol: 'ii' }, { start: 8, symbol: 'V7' }]);
+  // Chromatic chords and the chords that only a minor key has.
+  assert.ok(decodeScore(inG([[0, 'V7/V'], [8, '♭VII']])));
+  assert.ok(decodeScore(inG([[0, 'I']], { key: 'Em' })));
+  assert.ok(decodeScore(inG([[0, 'v'], [8, 'V']], { key: 'Em' })));
+  // A measure with no `h` has no harmony, in any study.
+  assert.equal('harmony' in decodeScore(inG(undefined, { measures: [{ p: 1, n: QUARTERS }] })).measures[0], false);
+
+  const bad = [
+    undefined, null, [], [[]], [[0]], [['0', 'I']], [[0, 'I', 'x']], [[8, 'I']], [[4, 'I']], [[0, 'I'], [4, 'V']],
+    [[0, 'I'], [0, 'V']], [[0, 'I'], [8, 'V'], [12, 'I']], [[0, 'i']], [[0, 'X']], [[0, 'I ']], [[0, '']],
+    [[0, 'V/V']], [[0, 'vii°']], [[0, 7]], [[0, null]], [[0, ['I']]], [, [8, 'V']], { 0: [0, 'I'], length: 1 }, 'I'
+  ];
+  for (const h of bad) assertRefused(inG(h), `h ${inspect(h)}`);
+  // Chords belong to a key: none in a study without one, and only its own.
+  assertRefused(inG([[0, 'I']], { key: null }), 'harmony without a key');
+  assertRefused(inG([[0, 'III']]), 'III in a major key');
+  assertRefused(inG([[0, 'V7/V']], { key: 'C#m' }), 'a chord C sharp minor cannot spell');
+  // Versions 1 and 2 never read it.
+  const plain = decodeScore(encodingV2(QUARTERS, { key: 'G' }));
+  assert.deepEqual(decodeScore({ ...inG([[0, 'nonsense']]), v: 2 }), { ...plain, tonality: 'G major' });
 });
 
 // ---- Refusals ------------------------------------------------------------
 
 // A valid stored encoding of each version, fresh each time.
 const validV1 = () => JSON.parse(V1_ROTATING);
-const validV2 = () => throughJson(encodeScore(scoreWith({}, 1)));
-const validInKey = () => throughJson(encodeScore(keyedScore('F#m', 1)));
+const validV2 = () => asVersion2(throughJson(encodeScore(scoreWith({}, 1))));
+const validInKey = () => asVersion2(throughJson(encodeScore(keyedScore('F#m', 1))));
+const validV3 = () => throughJson(encodeScore(scoreWith({ melody: 'musical', key: 'Bm', accidentals: 'sharps' }, 1)));
 
 test('anything that is not an encoding is refused without throwing', () => {
-  for (const valid of [validV1(), validV2(), validInKey()]) {
+  for (const valid of [validV1(), validV2(), validInKey(), validV3()]) {
     assert.ok(decodeScore(valid));
     const things = [
       undefined, null, 0, 1, 2, -1, NaN, Infinity, 1n, '', 'x', '{}', JSON.stringify(valid), true, false,
@@ -1012,13 +1071,15 @@ test('hostile objects are refused without throwing', () => {
   assertRefused(trapped({}), 'proxy');
   assertRefused(revoked.proxy, 'revoked proxy');
 
-  // Every field a version reads. Version 1 reads no key.
+  // Every field a version reads. Version 1 reads no key, and only version 3
+  // reads a measure's harmony.
   const versions = [
-    ['version 1', validV1, ['v', 'seed', 'tonality', 'settings', 'measures']],
-    ['version 2', validV2, ['v', 'seed', 'tonality', 'key', 'settings', 'measures']],
-    ['version 2 in a key', validInKey, ['v', 'seed', 'tonality', 'key', 'settings', 'measures']]
+    ['version 1', validV1, ['v', 'seed', 'tonality', 'settings', 'measures'], ['p', 'n']],
+    ['version 2', validV2, ['v', 'seed', 'tonality', 'key', 'settings', 'measures'], ['p', 'n']],
+    ['version 2 in a key', validInKey, ['v', 'seed', 'tonality', 'key', 'settings', 'measures'], ['p', 'n']],
+    ['version 3 with harmony', validV3, ['v', 'seed', 'tonality', 'key', 'settings', 'measures'], ['p', 'n', 'h']]
   ];
-  for (const [version, valid, fields] of versions) {
+  for (const [version, valid, fields, measureFields] of versions) {
     assert.ok(decodeScore(valid()), version);
     assertRefused(trapped(valid()), `${version}: proxy over a valid encoding`);
     for (const key of fields) {
@@ -1035,7 +1096,7 @@ test('hostile objects are refused without throwing', () => {
     assertRefused({ ...valid(), settings: { strings: trapped([...strings]) } }, `${version}: proxy as strings`);
     assertRefused({ ...valid(), settings: { strings, f: boom } }, `${version}: a function in settings`);
 
-    for (const key of ['p', 'n']) {
+    for (const key of measureFields) {
       const data = valid();
       exploding(data.measures[3], key);
       assertRefused(data, `${version}: getter on a measure's ${key}`);
@@ -1079,19 +1140,23 @@ function* malformed(valid) {
   const remove = (label, target, key) => variant(`${label} removed`, copy => { delete target(copy)[key]; });
   const top = copy => copy;
 
+  const hasHarmony = valid.measures.some(m => m.h);
   yield remove('v', top, 'v');
-  // The other version's label is wrong on version-1 data, which has no key.
-  // On version-2 data it is a different reading, not a refusal: see 'a
-  // version label decides how the rest is read'.
-  yield* replace('v', top, 'v', [...WRONG, 0, 3, -1, ...(valid.v === 1 ? [2] : [])]);
+  // Another version's label is wrong on version-1 data, which has no key. On
+  // later data it is a different reading, not a refusal: see 'a version label
+  // decides how the rest is read'.
+  yield* replace('v', top, 'v', [...WRONG, 0, 4, -1, ...(valid.v === 1 ? [2, 3] : [])]);
   yield remove('seed', top, 'seed');
   yield* replace('seed', top, 'seed', [...WRONG, -1, -9999, 2 ** 53]);
   yield remove('tonality', top, 'tonality');
   yield* replace('tonality', top, 'tonality', [...WRONG.filter(w => w !== null && typeof w !== 'string'), 0, 1]);
-  if (valid.v === 2) {
+  if (valid.v >= 2) {
     yield remove('key', top, 'key');
-    yield* replace('key', top, 'key',
-      [...WRONG.filter(w => w !== null), 0, 1, 'H', 'c', 'Cm', 'Eb', 'C major', ['C'], { id: 'C' }]);
+    // A study with harmony cannot lose its key, nor change it to one without its chords.
+    yield* replace('key', top, 'key', [
+      ...WRONG.filter(w => w !== null), 0, 1, 'H', 'c', 'Cm', 'Eb', 'C major', ['C'], { id: 'C' },
+      ...(hasHarmony ? [null] : [])
+    ]);
   }
   yield remove('settings', top, 'settings');
   yield* replace('settings', top, 'settings', [...WRONG, { strings: [] }, { positions: [5] }]);
@@ -1113,6 +1178,15 @@ function* malformed(valid) {
     yield variant(`${here} one note short`, copy => { measure(copy).n.pop(); });
     yield variant(`${here} one note over`, copy => { measure(copy).n.push([...measure(copy).n[0]]); });
     yield variant(`${here} played twice`, copy => { measure(copy).n.push(...throughJson(measure(copy).n)); });
+    if (valid.measures[m].h) {
+      // Taking `h` away is no refusal: the measure simply has no harmony.
+      yield* replace(`${here} h`, measure, 'h', [
+        ...WRONG, 'I', [[8, 'I']], [[0, 'X']], [[0, 'I ']], [[0, 7]], [[0, 'VI'], [0, 'V']],
+        [[0, 'VI'], [4, 'V']], [[0, 'VI'], [8, 'iv'], [12, 'V']]
+      ]);
+      yield variant(`${here} h with an extra number`, copy => { measure(copy).h[0].push(0); });
+      yield variant(`${here} h entry cut short`, copy => { measure(copy).h[0].pop(); });
+    }
 
     const lastNote = valid.measures[m].n.length - 1;
     for (const i of [0, lastNote]) {
@@ -1164,13 +1238,33 @@ test('version 2: every malformed variant of a valid encoding is refused without 
     keyedScore('Bb', 10)
   ];
   const sources = scores.map(score => {
-    const valid = throughJson(encodeScore(score));
-    assert.equal(valid.v, 2);
-    assert.deepEqual(decodeScore(valid), score);
+    const valid = asVersion2(throughJson(encodeScore(score)));
+    // Version 2 has no harmony: the study it holds is the one without.
+    const { measures, ...rest } = score;
+    assert.deepEqual(decodeScore(valid), { ...rest, measures: measures.map(({ harmony, ...m }) => m) });
     return valid;
   });
   const count = refuseVariants(sources);
   assert.ok(count > 6000, `only ${count} variants`);
+});
+
+test('version 3: every malformed variant of a valid encoding is refused without throwing', () => {
+  const scores = [
+    scoreWith({}, 1),
+    scoreWith({ melody: 'musical', accidentals: 'sharps', noteValues: ALL_VALUES, positions: [1, 7, 12], rotatePositions: true }, 2),
+    scoreWith({ melody: 'musical', key: 'Gm', accidentals: 'sharps', noteValues: ['quarter', 'eighth'] }, 5),
+    scoreWith({ melody: 'musical', key: 'E', noteValues: ['quarter'], strings: [3, 2, 1] }, 6),
+    keyedScore('C#m', 4, [5, 4, 3])
+  ];
+  const sources = scores.map(score => {
+    const valid = throughJson(encodeScore(score));
+    assert.equal(valid.v, 3);
+    assert.deepEqual(decodeScore(valid), score);
+    return valid;
+  });
+  assert.ok(sources.filter(valid => valid.measures.every(m => m.h)).length === 3);
+  const count = refuseVariants(sources);
+  assert.ok(count > 5000, `only ${count} variants`);
 });
 
 // Every place in a JSON tree where a value sits: [container, key].
@@ -1216,10 +1310,11 @@ const damage = (sources, rng) => {
     }
     accepted++;
     // Whatever is accepted must say the same thing when encoded again: as it
-    // stands if it is version 2, and as version 2 without a key if it is (or
-    // has been damaged into) version 1. Every note must be a real note of its
-    // position.
-    assert.deepEqual(encodeScore(score), data.v === 1 ? { ...data, v: 2, key: null } : data);
+    // stands if it is version 3, and as version 3 without what its own version
+    // does not read if it is (or has been damaged into) an older one: no
+    // harmony before version 3, and no key in version 1. Every note must be a
+    // real note of its position.
+    assert.deepEqual(encodeScore(score), savedAgain(data));
     for (const measure of score.measures) {
       const pool = poolFor(measure.position, { accidentals: 'sharps', strings: score.settings.strings });
       assert.equal(measure.notes.reduce((sum, n) => sum + n.dur, 0), 16);
@@ -1244,19 +1339,32 @@ test('version 2: random damage is refused, or decodes to exactly what the damage
     scoreWith({ accidentals: 'sharps', noteValues: ['quarter', 'eighth'], positions: [4, 5, 6], rotatePositions: true }, 6),
     keyedScore('F#m', 1),
     keyedScore('Gm', 8, [4, 3, 2, 1])
-  ].map(score => throughJson(encodeScore(score)));
+  ].map(score => asVersion2(throughJson(encodeScore(score))));
   const { accepted, refused } = damage(sources, mulberry32(2024));
+  assert.ok(accepted > 100 && refused > 1000, `${accepted} accepted, ${refused} refused`);
+});
+
+test('version 3: random damage is refused, or decodes to exactly what the damaged data says', () => {
+  const sources = [
+    scoreWith({ melody: 'musical', accidentals: 'sharps', noteValues: ALL_VALUES }, 5),
+    scoreWith({ melody: 'musical', key: 'F#m', accidentals: 'sharps', positions: [2, 9], rotatePositions: true }, 7),
+    scoreWith({ accidentals: 'flats', noteValues: ['quarter', 'eighth'] }, 6),
+    keyedScore('Gm', 8, [4, 3, 2, 1])
+  ].map(score => throughJson(encodeScore(score)));
+  const { accepted, refused } = damage(sources, mulberry32(2026));
   assert.ok(accepted > 100 && refused > 1000, `${accepted} accepted, ${refused} refused`);
 });
 
 // ---- Size ----------------------------------------------------------------
 
-test('the densest study encodes to under 3,072 characters of JSON', () => {
+test('the densest study encodes to under 3,584 characters of JSON', () => {
   // Sixteen measures of sixteenths with accidentals: 256 notes, 2,770 to 2,920
   // characters when this was written, the longest being those with flats (a
-  // flat is stored as -1, a character more than a sharp). A library is one
+  // flat is stored as -1, a character more than a sharp). Version 3 stores the
+  // harmony of a study in a key as well, 15 to 25 characters a measure, which
+  // took the longest to 3,168, past the old bound of 3,072. A library is one
   // localStorage value, and the limit browsers document is about five million
-  // characters for an origin, so this bound leaves room for some 1,600 of the
+  // characters for an origin, so this bound leaves room for some 1,400 of the
   // densest studies.
   const densest = [
     DENSE,
@@ -1275,7 +1383,7 @@ test('the densest study encodes to under 3,072 characters of JSON', () => {
       const score = scoreWith(overrides, seed);
       assert.equal(allNotes(score).length, 256);
       const { length } = JSON.stringify(encodeScore(score));
-      assert.ok(length < 3072, `${length} characters`);
+      assert.ok(length < 3584, `${length} characters`);
     }
   }
   // The default study, quarter notes in one position, is about a third of that.

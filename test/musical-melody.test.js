@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { POSITION_NUMBERS, keyPool, notePool } from '../src/music/fretboard.js';
 import { diatonicIndex, pitchName } from '../src/music/pitch.js';
+import { isChordTone } from '../src/music/harmony.js';
 import {
   DEFAULT_KEY, KEYS, degreeOf, inKey, keyAlter, keyById, spellInKey, spellToward
 } from '../src/music/theory.js';
-import { allNotes, scoreWith, seeds } from './helpers.js';
+import { allNotes, chordUnder, scoreWith, seeds } from './helpers.js';
 
 // Several tests read the same studies, so each is generated once. Nothing
 // here changes a score it is given.
@@ -27,6 +28,12 @@ const isTonic = (key, pitch) => inKey(key, pitch) && degreeOf(pitch, key) === 0;
 const lift = (key, pitch) => pitch.alter - keyAlter(key, pitch.letter);
 const TONIC_CHORD = [0, 2, 4];
 const DOMINANT_CHORD = [4, 6, 1];
+// A note from outside the key that the chord sounding under it alters, such
+// as the F sharp of V7/V in C major: a chord tone, written as its chord writes it.
+const alteredChordTone = (score, note) => {
+  const chord = chordUnder(score, note);
+  return !inKey(keyById(score.key), note.pitch) && isChordTone(chord, note.pitch);
+};
 
 // Intervals between consecutive notes that the melodic rules govern: not the
 // jump into a new position, and not the seam where a phrase begins.
@@ -133,9 +140,11 @@ test('with accidentals on, notes from outside the key appear but stay a small mi
 
 test('a note from outside the key resolves by semitone to a scale note and is spelled toward it', () => {
   const figures = new Map(KEYS.map(key => [key.id, 0]));
+  let chordTones = 0;
   for (const key of KEYS) {
     for (const seed of seeds(25)) {
-      const notes = allNotes(musical({ key: key.id, ...CHROMATIC }, seed));
+      const score = musical({ key: key.id, ...CHROMATIC }, seed);
+      const notes = allNotes(score);
       notes.forEach((n, i) => {
         if (inKey(key, n.pitch)) return;
         const where = `${key.label} seed ${seed} note ${i} (${pitchName(n.pitch)})`;
@@ -159,6 +168,13 @@ test('a note from outside the key resolves by semitone to a scale note and is sp
         }
 
         assert.equal(Math.abs(rise), 1, where);
+        if (alteredChordTone(score, n)) {
+          // A tone of the chord sounding under it: written on the chord's own
+          // letter, raised or lowered, and moving the way it was altered.
+          assert.equal(lift(key, n.pitch), rise, where);
+          chordTones++;
+          return;
+        }
         assert.equal(pitchName(n.pitch), pitchName(spellToward(n.pitch.value, next.pitch, key)), where);
         // On a neighbouring letter it is altered in the direction it moves; on
         // the resolution's own letter it cancels that letter's sign.
@@ -173,13 +189,36 @@ test('a note from outside the key resolves by semitone to a scale note and is sp
     if (key.mode === 'minor') assert.ok(figures.get(key.id) > 0, `${key.label}: no melodic minor figure`);
     else assert.equal(figures.get(key.id), 0);
   }
+  // And the melody does take up the altered tones of chromatic chords.
+  assert.ok(chordTones > 50, `${chordTones} altered chord tones`);
+});
+
+test('the melody never sounds the scale note that the chord under it alters', () => {
+  // No F natural against the F sharp of V7/V in C major, no G natural against
+  // the G sharp of A minor's major dominant.
+  for (const key of KEYS) {
+    for (const seed of seeds(25)) {
+      const score = musical({ key: key.id, ...CHROMATIC }, seed);
+      for (const n of allNotes(score)) {
+        const chord = chordUnder(score, n);
+        for (const tone of chord.tones.filter(t => t.alter !== 0)) {
+          assert.notEqual(n.pitch.value % 12, (tone.pc - tone.alter + 12) % 12,
+            `${key.label} seed ${seed} measure ${n.measure}: ${pitchName(n.pitch)} under ${chord.symbol}`);
+        }
+      }
+    }
+  }
 });
 
 test('chromatic spelling follows the key: naturals in sharp keys, E sharp and B sharp as leading notes', () => {
-  const chromaticNames = key => new Set(seeds(25).flatMap(seed =>
-    allNotes(musical({ key, ...CHROMATIC }, seed))
-      .filter(n => !inKey(keyById(key), n.pitch))
-      .map(n => n.pitch.letter + n.pitch.alter)));
+  // Tones of the chord under them are left out here: they are written as the
+  // chord writes them (see the next test).
+  const chromaticNames = key => new Set(seeds(25).flatMap(seed => {
+    const score = musical({ key, ...CHROMATIC }, seed);
+    return allNotes(score)
+      .filter(n => !inKey(keyById(key), n.pitch) && !alteredChordTone(score, n))
+      .map(n => n.pitch.letter + n.pitch.alter);
+  }));
   // E major: four of its chromatic notes are white keys, written plain.
   const e = chromaticNames('E');
   for (const plain of ['F0', 'C0', 'G0', 'D0']) assert.ok(e.has(plain), `E major never wrote ${plain}`);
@@ -194,17 +233,37 @@ test('chromatic spelling follows the key: naturals in sharp keys, E sharp and B 
   assert.ok(chromaticNames('Gm').has('F1'));
 });
 
+test('a tone of a chromatic chord keeps the chord\'s letter, E sharp and B sharp included', () => {
+  // In E major V7/vi is G sharp, B sharp, D sharp, F sharp and V7/ii is C
+  // sharp, E sharp, G sharp, B: stacked thirds, however awkward the letter.
+  const names = new Set();
+  for (const seed of seeds(60)) {
+    const score = musical({ key: 'E', ...CHROMATIC }, seed);
+    for (const n of allNotes(score)) {
+      if (alteredChordTone(score, n)) names.add(n.pitch.letter + n.pitch.alter);
+    }
+  }
+  assert.ok(names.has('B1') || names.has('E1'), [...names].join(' '));
+});
+
 test('chromatic notes avoid the strong beats and are approached by step from a scale note', () => {
+  let onStrongBeats = 0;
   for (const key of KEYS) {
     for (const seed of seeds(25)) {
-      const notes = allNotes(musical({ key: key.id, ...CHROMATIC }, seed));
+      const score = musical({ key: key.id, ...CHROMATIC }, seed);
+      const notes = allNotes(score);
       notes.forEach((n, i) => {
         if (inKey(key, n.pitch)) return;
         const before = notes[i - 1];
         assert.ok(before, 'a chromatic note is never the first note');
         if (!inKey(key, before.pitch)) return; // the raised seventh after the raised sixth
         const where = `${key.label} seed ${seed} note ${i}`;
-        assert.notEqual(n.start % 8, 0, where);
+        // A tone of the chord sounding under it may stand on beat 1 or 3.
+        if (alteredChordTone(score, n)) {
+          if (n.start % 8 === 0) onStrongBeats++;
+        } else {
+          assert.notEqual(n.start % 8, 0, where);
+        }
         assert.ok(Math.abs(n.pitch.value - before.pitch.value) <= 2, where);
         // As written, too: never a diminished third (D sharp to F natural).
         assert.ok(Math.abs(diatonicIndex(n.pitch) - diatonicIndex(before.pitch)) <= 1,
@@ -212,6 +271,8 @@ test('chromatic notes avoid the strong beats and are approached by step from a s
       });
     }
   }
+  // The exception is really used.
+  assert.ok(onStrongBeats > 0);
 });
 
 test('in musical mode "sharps" and "flats" both mean on: the key does the spelling', () => {
