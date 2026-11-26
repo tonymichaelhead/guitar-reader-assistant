@@ -259,6 +259,13 @@
   letter-spacing: 0.04em;
   color: var(--gilt);
 }
+/* The name of each note of a chord, before its fingering. */
+#tooltip b {
+  display: inline-block;
+  min-width: 2.6em;
+  font-weight: 600;
+  color: var(--gilt);
+}
 
 @media (max-width: 600px) {
   .page {

@@ -9,7 +9,8 @@ Endless sight-reading studies for classical guitar, engraved in the browser in t
 - **Positions I–XII.** Switch on the positions you want. A study stays in one of them, or changes position every measure in a shuffled order that then repeats.
 - **Strings.** Limit a study to any set of strings.
 - **Note values.** Quarter, eighth and sixteenth notes, alone or mixed.
-- **Melody.** *Random* leaves every note to chance. *Musical* still generates at random but writes phrases in a key, with cadences, stepwise motion and resolved chromatic notes.
+- **Melody.** *Random* leaves every note to chance. *Musical* still generates at random but writes phrases in a key over a chord progression, drawn from hundreds that follow the rules of tonal harmony, with cadences, stepwise motion and resolved chromatic notes.
+- **Chords.** Switch on chords of two, three or four notes under the melody, about one a measure. Every chord stays in its position and fits the hand without a stretch or a barre. In Musical mode they follow the progression, secondary dominants and borrowed chords included when notes outside the key are on; in Random mode they are major and minor triads.
 - **Key.** Musical studies are in the key you choose, from the fourteen most used on the guitar (up to four sharps and two flats, major and minor), with its key signature on every line.
 - **Accidentals.** In Random mode: natural notes only, or every note with the black keys written as sharps or as flats. In Musical mode: the notes of the key only, or with passing notes from outside it.
 - **Fingerings.** Hover over a note (or tap it) to see its strings, frets and fingers. The *Note map* view lists the notes a study with the current settings can contain, position by position.

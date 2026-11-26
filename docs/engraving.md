@@ -70,13 +70,13 @@ The room a signature takes out of every system is therefore 1.43 spaces plus its
 
 ## Stems
 
-- A note below the middle line has its stem up; on or above it, down.
-- A stem is 3.5 spaces long, and is lengthened to reach the middle line for notes far outside the staff.
+- A note below the middle line has its stem up; on or above it, down. For a chord, the notehead furthest from the middle line decides, and a tie goes down.
+- A stem is 3.5 spaces long, and is lengthened to reach the middle line for notes far outside the staff. A chord's stem starts at the notehead furthest from its tip and runs 3.5 spaces beyond the one nearest it.
 
 ## Beams
 
 - Notes are beamed by beat: the eighths and sixteenths of one beat share a beam. With the rhythm cells in use, no eighth or sixteenth is ever left alone, so flags are not implemented.
-- The note furthest from the middle line decides the stem direction for the group; a tie goes down.
+- The notehead furthest from the middle line, of all the notes and chords of the group, decides the stem direction for the group; a tie goes down. Of a chord, the notehead nearest the beam is the one the beam's slant and height are measured from.
 - The beam slants half as steeply as the line between the first and last notes, by at most one staff space, and is flat when an inner note comes closer to the beam than both outer notes.
 - The beam is placed so the shortest stem is 3.25 spaces in a group of eighths and 3.75 in a group with sixteenths, which leaves 2.5 spaces between the notehead and the inner beam.
 - A run of sixteenths gets a second beam on the notehead side. A sixteenth with no sixteenth beside it would get a short stub; no current rhythm produces one.
@@ -94,6 +94,17 @@ So in D major an F sharp carries nothing, an F natural carries a natural, and an
 A note is placed by its letter, not by its sound: B sharp 3 sounds as C4 and is written under C4's ledger line; C flat 4 sounds as B3 and is written on that ledger line.
 
 The note map is a table of notes, not music in a key. It has no key signature and no measures, so `resolveAccidentals` is not used there: every note with a sharp or a flat in its spelling shows that sign, and a note with neither shows none.
+
+## Chords
+
+A chord is a block chord: its noteheads share one stem and one duration, the melody on top. `placeChord` lays one out; a single note is a chord of one, laid out exactly as `placeNote` lays it out.
+
+- **Noteheads.** All on the same side of the stem. The generator never writes two notes of a chord a step apart (a second), which would need a notehead on the far side of the stem; that is not implemented.
+- **Ledger lines.** One set for the chord: every line any of its noteheads needs, drawn once.
+- **Signs.** Decided like any others: the noteheads of a measure are taken in turn, a chord's from the bottom up, and a sign holds for its line or space until the barline. The notes of a chord never share a line or space, so their order does not change the result.
+- **Columns** (`accidentalColumns`). The signs of a chord are placed in turn from the outside in: the highest, the lowest, the next highest, the next lowest. Each goes in the nearest column to the noteheads where it is at least a seventh (six steps, three spaces) from every sign already there, which clears a flat's tall stem. Column 0 ends a quarter of a space before the noteheads; each further column stands left of the one before by that column's widest sign (sharp 0.996, flat 0.904, natural 0.672 spaces) and 0.2 spaces. This follows the usual practice described in Gould's *Behind Bars*.
+- **Spacing.** A chord whose signs need more than one column takes the extra columns' width as fixed room, on top of the room any sign gets.
+- **Hit area and tooltip.** The invisible hit area covers every notehead of the chord, and the tooltip lists its notes from the top down, each with the one string, fret and finger the chord is held with.
 
 ## Position marks and measure numbers
 

@@ -361,6 +361,11 @@
 .chips--positions { grid-template-columns: repeat(4, 1fr); }
 .chips--strings { grid-template-columns: repeat(6, 1fr); }
 .chips--values { grid-template-columns: repeat(3, 1fr); }
+.chips--sizes { grid-template-columns: repeat(3, 1fr); }
+/* Chips that a switch above them opens up. */
+.switch + .chips {
+  margin-top: 8px;
+}
 /* Keys: seven to a row, major over minor, so narrower chips and smaller type. */
 .chips--keys {
   grid-template-columns: repeat(7, 1fr);

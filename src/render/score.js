@@ -30,7 +30,8 @@ function drawSystem(svg, system) {
       }, ROMAN[bar.position]));
     }
     for (const beam of bar.beams) drawBeam(svg, beam);
-    for (const note of bar.notes) attachTooltip(drawNote(svg, note), note.pitch);
+    // A chord's tooltip lists its notes from the top down, as they are read.
+    for (const note of bar.notes) attachTooltip(drawNote(svg, note), note.heads.map(h => h.pitch).reverse());
     drawBarline(svg, bar.x1, system.top, system.bottom, bar.final);
   }
 }

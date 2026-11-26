@@ -114,6 +114,26 @@ test('short forms: list row, settings summary, name and file name', () => {
     'Pos. V · all strings · quarter · B♭ major · in key');
 });
 
+test('chords, when switched on, are named everywhere a study is described', () => {
+  const musical = scoreWith({ melody: 'musical', key: 'D', chords: true, chordSizes: [2, 3] }, 5);
+  const text = describeScore(musical);
+  assert.equal(text.left, 'Melody and chords in D major');
+  assert.ok(text.meta.startsWith('16 measures in 4/4 · quarter notes · chords of 2 & 3 notes · notes of the key only'));
+  assert.equal(describeBriefly(musical), 'D major · Position V · quarter notes · chords · in key');
+  assert.equal(describeScore(scoreWith({ chords: true }, 5)).left, 'Notes and chords drawn at random');
+  assert.ok(describeScore(scoreWith({ chords: true }, 5)).meta.includes('chords of 2, 3 & 4 notes'));
+  assert.equal(
+    summarizeSettings(settingsWith({ chords: true, chordSizes: [4] })),
+    'Pos. V · all strings · quarter · chords 4 · random · naturals');
+  // Off, or from before chords existed: nothing is said.
+  const plain = scoreWith({}, 5);
+  assert.ok(!describeScore(plain).meta.includes('chord'));
+  const old = { ...plain, settings: { ...plain.settings } };
+  delete old.settings.chords;
+  delete old.settings.chordSizes;
+  assert.deepEqual(describeScore(old), describeScore(plain));
+});
+
 test('paper size follows the reader’s region: Letter in North America, A4 elsewhere', () => {
   assert.equal(preferredPageSize('en-US'), 'letter');
   assert.equal(preferredPageSize('en'), 'letter'); // "en" alone most likely means the US

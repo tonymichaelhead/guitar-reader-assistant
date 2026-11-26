@@ -1416,3 +1416,38 @@ test('a line too long for the page is set smaller, just enough to fit', () => {
     assertInsideMargins(pages);
   }
 });
+
+// ---- Chords -----------------------------------------------------------------
+
+test('a chord is drawn as in the layout: every notehead, every sign in its column, one stem', () => {
+  let chords = 0;
+  for (const overrides of [
+    { chords: true, accidentals: 'sharps', noteValues: ['quarter', 'eighth'] },
+    { chords: true, melody: 'musical', key: 'E', accidentals: 'sharps', positions: [1, 4], rotatePositions: true }
+  ]) {
+    for (const seed of seeds(3)) {
+      const score = scoreWith(overrides, seed);
+      const exported = exportOf(score);
+      const { systems, scale, layout } = exported;
+      assertInsideMargins(exported.pages);
+      systems.forEach((system, s) => {
+        const placed = layoutNotes(layout.systems[s]);
+        const heads = placed.flatMap(note => note.heads);
+        const drawn = noteheads(system.items);
+        assert.equal(drawn.length, heads.length);
+        assert.equal(stems(system.items, scale).length, placed.length);
+        // Each sign ends where the layout put it, beside its own notehead.
+        const signs = glyphs(system.items, 'sharp', 'flat', 'natural').slice(keySignatureOf(system).length);
+        const expected = heads.filter(h => h.accidental);
+        assert.equal(signs.length, expected.length);
+        signs.forEach((sign, i) => {
+          assert.equal(sign.name, expected[i].accidental);
+          const advance = OUTLINES[sign.name].advance * sign.scale;
+          assert.ok(near(sign.x + advance, MARGIN.left + expected[i].accidentalX * scale));
+        });
+        chords += placed.filter(note => note.heads.length > 1).length;
+      });
+    }
+  }
+  assert.ok(chords > 30, `${chords} chords`);
+});

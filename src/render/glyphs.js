@@ -32,6 +32,7 @@ export const METRICS = {
   gClefWidth: 2.684,
   sharpWidth: 0.996,
   flatWidth: 0.904,
+  naturalWidth: 0.672,     // 168 font units: the narrowest sign, for stacking accidentals in a chord
   stemAttachY: 0.168,      // where a stem meets the notehead, above/below its centre
   staffLine: 0.13,
   stem: 0.12,

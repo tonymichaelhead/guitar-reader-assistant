@@ -46,7 +46,7 @@ Dependencies point one way: `music/` imports nothing from the other directories,
 ### `src/render/`
 
 - `glyphs.js` — SMuFL code points and Bravura metrics.
-- `layout.js` — the key signature, accidentals in force against it, spacing, system breaks, stems and beams. Pure.
+- `layout.js` — the key signature, accidentals in force against it, chords and their columns of accidentals, spacing, system breaks, stems and beams. Pure.
 - `draw.js` — primitives that draw one thing each: staff, clef, key signature, time signature, note, beam, barline.
 - `score.js`, `note-map.js` — the two views.
 - `tooltip.js` — the fingering tooltip.
@@ -120,7 +120,7 @@ The format has versions, and `v` says which. Only the newest is written. Every o
 
 Every save and delete re-reads the stored list first, so two tabs of the app never overwrite each other's studies, and `main.js` listens for the `storage` event so that a change made in another tab shows up in this one.
 
-**Layout** (`layoutScore`): systems, each with its staff position, its key signature (a list of `{ sign, x, y }`, empty without a key), its measures, and for every note its `x`, `y`, ledger lines, accidental sign and stem, plus the beams of each measure.
+**Layout** (`layoutScore`): systems, each with its staff position, its key signature (a list of `{ sign, x, y }`, empty without a key), its measures, and for every note its `x`, `y`, ledger lines, accidental sign and stem, plus the beams of each measure. A note also has `heads`, every notehead lowest first with its `y`, sign and the sign's right edge: one for a single note, two to four for a chord, whose `x`, `y` and sign are those of its top notehead.
 
 ## Rules that hold everywhere
 

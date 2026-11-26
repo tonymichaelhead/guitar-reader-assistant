@@ -36,6 +36,14 @@ const accidentalsBrief = settings => (settings.melody === 'musical'
   : ACCIDENTALS_SHORT[spelling(settings)]);
 const keyLabel = settings => (keyById(settings.key) || keyById(DEFAULT_KEY)).label;
 
+// Chords, as the settings ask for them. A study saved before chords existed
+// has no such setting, and has none.
+const withChords = settings => settings.chords === true;
+const chordSizes = settings => (Array.isArray(settings.chordSizes) && settings.chordSizes.length
+  ? [2, 3, 4].filter(size => settings.chordSizes.includes(size))
+  : [2, 3, 4]);
+const chordsText = settings => `chords of ${list(chordSizes(settings).map(String))} notes`;
+
 const COUNT_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven'];
 
 // A key's name as it is said aloud: "F sharp minor". The signs are for the
@@ -73,15 +81,18 @@ export function describeScore(score) {
     dedication: 'for the classical guitar',
     title: 'Étude',
     number: `No. ${score.seed}`,
-    left: score.tonality ? `Melody in ${score.tonality}` : 'Notes drawn at random',
+    left: score.tonality
+      ? `${withChords(settings) ? 'Melody and chords' : 'Melody'} in ${score.tonality}`
+      : `${withChords(settings) ? 'Notes and chords' : 'Notes'} drawn at random`,
     right: positionsText(used),
     meta: [
       `${score.measures.length} measures in 4/4`,
       `${list(settings.noteValues)} notes`,
+      withChords(settings) ? chordsText(settings) : null,
       accidentalsText(settings),
       stringsText(settings.strings),
       rangeText(used, settings)
-    ].join(' · '),
+    ].filter(Boolean).join(' · '),
     plate: `G. R. A. — ${String(score.seed).padStart(4, '0')}`
   };
 }
@@ -112,8 +123,9 @@ export function describeBriefly(score) {
     score.tonality ? score.tonality : 'random',
     positionsText(positionsUsed(score)),
     `${list(settings.noteValues)} notes`,
+    withChords(settings) ? 'chords' : null,
     accidentalsBrief(settings)
-  ].join(' · ');
+  ].filter(Boolean).join(' · ');
 }
 
 // One line for the folded settings panel on narrow screens.
@@ -122,9 +134,10 @@ export function summarizeSettings(settings) {
     `Pos. ${settings.positions.map(p => ROMAN[p]).join(', ')}${settings.rotatePositions ? ' (rotating)' : ''}`,
     stringsText(settings.strings),
     list(settings.noteValues),
+    withChords(settings) ? `chords ${chordSizes(settings).join('-')}` : null,
     settings.melody === 'musical' ? keyLabel(settings) : 'random',
     accidentalsBrief(settings)
-  ].join(' · ');
+  ].filter(Boolean).join(' · ');
 }
 
 // A file name for an exported study: "etude-0417".

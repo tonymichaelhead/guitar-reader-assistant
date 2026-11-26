@@ -6,7 +6,8 @@ import { spell, spellWithAlter, staffStep } from '../src/music/pitch.js';
 import { KEYS, inKey, keyById, signatureOf } from '../src/music/theory.js';
 import { GLYPH_SIZE, METRICS, SPACE } from '../src/render/glyphs.js';
 import {
-  PAGE, beamGroups, layoutScore, placeKeySignature, placeNote, resolveAccidentals, singleStem, viewWidthFor
+  PAGE, accidentalColumns, beamGroups, layoutScore, placeChord, placeKeySignature, placeNote, resolveAccidentals,
+  singleStem, viewWidthFor
 } from '../src/render/layout.js';
 import { scoreWith, seeds, settingsWith } from './helpers.js';
 
@@ -647,4 +648,131 @@ test('only the last measure gets the final barline', () => {
   const layout = layoutScore(scoreWith({}, 1), 960);
   const finals = layout.systems.flatMap(s => s.bars.filter(b => b.final).map(b => b.number));
   assert.deepEqual(finals, [16]);
+});
+
+// ---- Chords -----------------------------------------------------------------
+
+// Studies with chords, in both modes, with signs in and out of a key.
+const CHORDED = [
+  seed => scoreWith({ chords: true, accidentals: 'sharps', noteValues: ['quarter', 'eighth'] }, seed),
+  seed => scoreWith({ chords: true, accidentals: 'flats', noteValues: ['quarter', 'eighth', 'sixteenth'], positions: [1, 7, 12], rotatePositions: true }, seed),
+  seed => scoreWith({ chords: true, melody: 'musical', key: 'E', accidentals: 'sharps', noteValues: ['quarter', 'sixteenth'], positions: [1, 4] }, seed),
+  seed => scoreWith({ chords: true, melody: 'musical', key: 'Gm', accidentals: 'sharps', noteValues: ['quarter'], positions: [1] }, seed)
+];
+const chordNotes = layout => layout.systems.flatMap(s => s.bars.flatMap(b => b.notes)).filter(n => n.heads.length > 1);
+// Where a notehead's sign is drawn: it ends at accidentalX.
+const signInk = head => inkOf(head.accidental, head.accidentalX - widthOf(head.accidental), head.y);
+
+test('accidentals of a chord stand in columns: top, bottom, then inward, each clear of its column by a seventh', () => {
+  assert.deepEqual(accidentalColumns([10, 2]), [0, 0]);      // a ninth apart: one column
+  assert.deepEqual(accidentalColumns([6, 2]), [0, 1]);       // a fifth apart: two
+  assert.deepEqual(accidentalColumns([8, 6, 4]), [0, 2, 1]); // top, bottom, then the middle
+  assert.deepEqual(accidentalColumns([1, 5, 9, 12]), [0, 2, 1, 0]); // 12 and 1 share the first column
+  assert.deepEqual(accidentalColumns([4]), [0]);
+  assert.deepEqual(accidentalColumns([]), []);
+});
+
+test('a chord is laid out as noteheads on one stem, with the ledger lines of all of them', () => {
+  const bottom = 100;
+  // E3 under C5: the notehead furthest from the middle line is E3, so the stem goes up.
+  const chord = placeChord([spell(40), spell(60)], 50, bottom, [null, null]);
+  assert.deepEqual(chord.heads.map(h => h.pitch.value), [40, 60]);
+  assert.equal(chord.pitch.value, 60);
+  assert.equal(chord.y, chord.heads[1].y);
+  assert.deepEqual(chord.ledgers, placeNote(spell(40), 50, bottom).ledgers);
+  const stem = singleStem(chord, bottom);
+  assert.equal(stem.up, true);
+  // From the lowest notehead to an octave beyond the highest.
+  assert.ok(Math.abs(stem.y1 - (chord.heads[0].y - METRICS.stemAttachY * SPACE)) < 1e-9);
+  assert.ok(Math.abs(stem.y2 - (chord.heads[1].y - 3.5 * SPACE)) < 1e-9);
+  // B4 over G4 and D5 over G4: the furthest notehead decides.
+  assert.equal(singleStem(placeChord([spell(55), spell(74)], 0, bottom, [null, null]), bottom).up, false);
+  assert.equal(singleStem(placeChord([spell(48), spell(62)], 0, bottom, [null, null]), bottom).up, true);
+  // A single note is a chord of one: the same as placeNote.
+  assert.deepEqual(placeChord([spell(57)], 10, bottom, ['sharp']), placeNote(spell(57), 10, bottom, 'sharp'));
+});
+
+test('in generated chords every stem joins all the noteheads and reaches past the outermost', () => {
+  let count = 0;
+  for (const study of CHORDED) {
+    for (const seed of seeds(4)) {
+      for (const n of chordNotes(layoutScore(study(seed), 640))) {
+        const ys = n.heads.map(h => h.y);
+        const [low, high] = [Math.max(...ys), Math.min(...ys)];
+        if (n.stem.up) {
+          assert.ok(n.stem.y1 >= high && n.stem.y2 <= high - 3.2 * SPACE + 1e-9);
+          assert.ok(Math.abs(n.stem.y1 - (low - METRICS.stemAttachY * SPACE)) < 1e-9);
+        } else {
+          assert.ok(n.stem.y2 >= low + 3.2 * SPACE - 1e-9);
+          assert.ok(Math.abs(n.stem.y1 - (high + METRICS.stemAttachY * SPACE)) < 1e-9);
+        }
+        // Every notehead is in the same column, the stem on its side.
+        assert.ok(n.heads.every(h => h.accidentalX <= n.x - HEAD / 2));
+        count++;
+      }
+    }
+  }
+  assert.ok(count > 100, `${count} chords`);
+});
+
+test('the signs of a chord never touch one another or the noteheads', () => {
+  let stacked = 0;
+  for (const study of CHORDED) {
+    for (const seed of seeds(6)) {
+      for (const width of [480, 960]) {
+        for (const n of chordNotes(layoutScore(study(seed), width))) {
+          const signed = n.heads.filter(h => h.accidental);
+          if (signed.length > 1) stacked++;
+          for (const h of signed) assert.ok(signInk(h).right <= n.x - HEAD / 2 + 1e-9);
+          for (let i = 0; i < signed.length; i++) {
+            for (let j = 0; j < i; j++) {
+              const a = signInk(signed[i]);
+              const b = signInk(signed[j]);
+              const apart = a.right <= b.left + 1e-9 || b.right <= a.left + 1e-9 || a.bottom <= b.top || b.bottom <= a.top;
+              assert.ok(apart, `${signed[i].pitch.letter}${signed[i].accidental} and ${signed[j].pitch.letter}${signed[j].accidental}`);
+            }
+          }
+        }
+      }
+    }
+  }
+  assert.ok(stacked > 5, `${stacked} chords with more than one sign`);
+});
+
+test('a chord\'s signs get room: nothing of one note reaches the note before it', () => {
+  for (const study of CHORDED) {
+    for (const seed of seeds(6)) {
+      for (const width of WIDTHS) {
+        const layout = layoutScore(study(seed), width);
+        for (const system of layout.systems) {
+          for (const bar of system.bars) {
+            bar.notes.forEach((n, i) => {
+              const left = Math.min(n.x - HEAD / 2, ...n.heads.filter(h => h.accidental).map(h => signInk(h).left));
+              const before = i === 0 ? bar.x0 : bar.notes[i - 1].x + HEAD / 2;
+              assert.ok(left - before >= 0, `width ${width} seed ${seed}: ${(left - before).toFixed(1)}`);
+            });
+          }
+        }
+      }
+    }
+  }
+});
+
+test('a chord\'s signs are decided like any others: a sign holds for the rest of the measure', () => {
+  // A measure of A major chords in C: the first C sharp takes a sharp, the
+  // second, in the same octave, none; G natural after G sharp takes a natural.
+  const chord = (names, start) => {
+    const pitches = names.map(named);
+    return { pitch: pitches.at(-1), chord: pitches.slice(0, -1), start, dur: 4 };
+  };
+  const score = {
+    seed: 1, settings: settingsWith({}), key: null, tonality: null,
+    measures: [{ number: 1, position: 5, notes: [
+      chord(['A3', 'C#4', 'E4'], 0), chord(['C#4', 'A4'], 4), chord(['E4', 'G#4', 'B4'], 8), chord(['G4', 'B4'], 12)
+    ] }]
+  };
+  const notes = layoutScore(score, 960).systems[0].bars[0].notes;
+  assert.deepEqual(notes.map(n => n.heads.map(h => h.accidental)), [
+    [null, 'sharp', null], [null, null], [null, 'sharp', null], ['natural', null]
+  ]);
 });

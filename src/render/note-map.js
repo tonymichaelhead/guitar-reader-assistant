@@ -57,10 +57,11 @@ function drawPosition(pool, viewWidth) {
         ...note,
         x: dx,
         y: note.y + bottom,
+        heads: note.heads.map(h => ({ ...h, y: h.y + bottom, accidentalX: h.accidentalX + dx })),
         ledgers: note.ledgers.map(v => v + bottom),
         stem: { ...note.stem, x: note.stem.x + dx, y1: note.stem.y1 + bottom, y2: note.stem.y2 + bottom }
       };
-      attachTooltip(drawNote(svg, placed), note.pitch);
+      attachTooltip(drawNote(svg, placed), [note.pitch]);
       const fingers = [...new Set(note.pitch.fingerings.map(f => f.finger))].sort();
       svg.appendChild(el('text', {
         class: 'map-finger', x: dx, y: note.labelY + bottom, 'text-anchor': 'middle'

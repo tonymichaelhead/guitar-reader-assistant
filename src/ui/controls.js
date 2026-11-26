@@ -20,6 +20,14 @@ const NOTE_VALUES = [
   { value: 'eighth', sub: 'Eighth', glyph: GLYPH.note8thUp },
   { value: 'sixteenth', sub: 'Sixteenth', glyph: GLYPH.note16thUp }
 ];
+const CHORD_SIZES = [
+  { value: 2, label: '2', sub: 'notes' },
+  { value: 3, label: '3', sub: 'notes' },
+  { value: 4, label: '4', sub: 'notes' }
+];
+// The most notes a chord may have on each note value (chords.js): there is
+// no time to read and place four on a sixteenth.
+const MOST_NOTES = { quarter: 4, eighth: 3, sixteenth: 2 };
 
 // Major keys in one row and their relative minors under them, so that each
 // column shares a key signature.
@@ -29,6 +37,13 @@ const KEY_ROWS = [
 ];
 // "D" for D major, "F♯m" for F sharp minor.
 const keyChipLabel = key => key.label.replace(' major', '').replace(' minor', 'm');
+
+const CHORD_HINTS = {
+  off: 'Single notes only.',
+  musical: 'About one a measure, built from the harmony of the phrase and held in the position without a stretch.',
+  random: 'About one a measure, major and minor triads held in the position without a stretch.',
+  none: 'No chord of this size fits the note values chosen: four notes need quarters, three quarters or eighths.'
+};
 
 const ACCIDENTAL_HINTS = {
   none: 'Natural notes only.',
@@ -123,8 +138,11 @@ export function initControls(settings, onChange) {
   const melodyHint = document.getElementById('melodyHint');
   const keyHint = document.getElementById('keyHint');
   const accidentalsHint = document.getElementById('accidentalsHint');
+  const chordsHint = document.getElementById('chordsHint');
   const rotate = document.getElementById('rotate');
   const chromatic = document.getElementById('chromatic');
+  const chords = document.getElementById('chords');
+  const chordSizes = document.getElementById('chordSizes');
   const accidentalInputs = [...document.querySelectorAll('input[name="accidentals"]')];
   const melodyInputs = [...document.querySelectorAll('input[name="melody"]')];
   // How the black keys were last written in Random mode. Musical mode only
@@ -159,6 +177,10 @@ export function initControls(settings, onChange) {
     accidentalsHint.textContent = musical
       ? ACCIDENTAL_HINTS[settings.accidentals === 'none' ? 'inKey' : 'chromatic']
       : ACCIDENTAL_HINTS[settings.accidentals];
+    const most = Math.max(...settings.noteValues.map(value => MOST_NOTES[value]));
+    chordsHint.textContent = !settings.chords
+      ? CHORD_HINTS.off
+      : CHORD_HINTS[settings.chordSizes.some(size => size <= most) ? (musical ? 'musical' : 'random') : 'none'];
   };
   const changed = () => {
     refreshHints();
@@ -191,6 +213,24 @@ export function initControls(settings, onChange) {
       settings.noteValues = values;
       changed();
     });
+
+  chipGroup(
+    chordSizes,
+    CHORD_SIZES.map(s => ({ ...s, name: `Chords of ${s.label} notes` })),
+    () => settings.chordSizes,
+    values => {
+      settings.chordSizes = values;
+      changed();
+    });
+
+  // The sizes only matter with chords on, so they are shown only then.
+  chords.checked = settings.chords;
+  chordSizes.hidden = !settings.chords;
+  chords.addEventListener('change', () => {
+    settings.chords = chords.checked;
+    chordSizes.hidden = !settings.chords;
+    changed();
+  });
 
   rotate.checked = settings.rotatePositions;
   rotate.addEventListener('change', () => {

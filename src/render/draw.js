@@ -55,8 +55,10 @@ export function drawBeam(svg, { x1, y1, x2, y2, thickness }) {
   }));
 }
 
-// A note from layout.js: ledger lines, notehead, accidental, stem and an
-// invisible hit area. Returns the group so callers can attach behaviour.
+// A note from layout.js, single or a chord: ledger lines, its noteheads and
+// their accidentals (each ending where layout.js put it), one stem, and an
+// invisible hit area over all of it. Returns the group so callers can attach
+// behaviour.
 export function drawNote(svg, note) {
   const group = el('g', { class: 'note' });
   const left = note.x - HEAD / 2;
@@ -65,20 +67,24 @@ export function drawNote(svg, note) {
   for (const y of note.ledgers) {
     group.appendChild(line('ledger', left - reach, y, left + HEAD + reach, y, METRICS.ledger * S));
   }
-  group.appendChild(glyph(GLYPH.noteheadBlack, left, note.y, 'notehead'));
-  if (note.accidental) {
-    group.appendChild(glyph(GLYPH[note.accidental], left - 0.25 * S, note.y, 'accidental', {
-      'text-anchor': 'end'
-    }));
+  for (const head of note.heads) {
+    group.appendChild(glyph(GLYPH.noteheadBlack, left, head.y, 'notehead'));
+    if (head.accidental) {
+      group.appendChild(glyph(GLYPH[head.accidental], head.accidentalX, head.y, 'accidental', {
+        'text-anchor': 'end'
+      }));
+    }
   }
   if (note.stem) {
     const { x, y1, y2 } = note.stem;
     group.appendChild(line('stem', x, y1, x, y2, METRICS.stem * S));
   }
+  const top = note.heads[note.heads.length - 1].y - 1.2 * S;
+  const bottom = note.heads[0].y + 1.2 * S;
   group.appendChild(el('rect', {
     class: 'hit',
-    x: note.x - 0.85 * S, y: note.y - 1.2 * S,
-    width: 1.7 * S, height: 2.4 * S
+    x: note.x - 0.85 * S, y: top,
+    width: 1.7 * S, height: bottom - top
   }));
   svg.appendChild(group);
   return group;

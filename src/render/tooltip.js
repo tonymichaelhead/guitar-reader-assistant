@@ -7,16 +7,34 @@ const ORDINAL = ['', '1st', '2nd', '3rd', '4th', '5th', '6th'];
 
 const tooltip = document.getElementById('tooltip');
 
-function fill(pitch) {
-  const name = document.createElement('strong');
-  name.textContent = pitchName(pitch);
-  const lines = pitch.fingerings.map(f => {
+const fingeringText = f =>
+  `${CIRCLED_STRING[f.string]} ${ORDINAL[f.string]} string · fret ${f.fret} · ${FINGERS[f.finger]}`;
+
+// One note: its name, and every way the position plays it. A chord, top note
+// first: each note's name with the one way the chord is held.
+function fill(pitches) {
+  if (pitches.length === 1) {
+    const [pitch] = pitches;
+    const name = document.createElement('strong');
+    name.textContent = pitchName(pitch);
+    const lines = pitch.fingerings.map(f => {
+      const row = document.createElement('div');
+      row.textContent = fingeringText(f);
+      return row;
+    });
+    tooltip.replaceChildren(name, ...lines);
+    return;
+  }
+  const heading = document.createElement('strong');
+  heading.textContent = `Chord of ${pitches.length} notes`;
+  const rows = pitches.map(pitch => {
     const row = document.createElement('div');
-    row.textContent =
-      `${CIRCLED_STRING[f.string]} ${ORDINAL[f.string]} string · fret ${f.fret} · ${FINGERS[f.finger]}`;
+    const name = document.createElement('b');
+    name.textContent = pitchName(pitch);
+    row.append(name, ` ${fingeringText(pitch.fingerings[0])}`);
     return row;
   });
-  tooltip.replaceChildren(name, ...lines);
+  tooltip.replaceChildren(heading, ...rows);
 }
 
 function moveTo(event) {
@@ -30,8 +48,8 @@ function moveTo(event) {
   tooltip.style.top = `${Math.max(8, top)}px`;
 }
 
-function show(event, pitch) {
-  fill(pitch);
+function show(event, pitches) {
+  fill(pitches);
   tooltip.hidden = false;
   moveTo(event);
 }
@@ -40,9 +58,10 @@ export function hideTooltip() {
   tooltip.hidden = true;
 }
 
-export function attachTooltip(target, pitch) {
+// `pitches` holds the note's pitch, or a chord's pitches from the top down.
+export function attachTooltip(target, pitches) {
   target.addEventListener('pointerenter', event => {
-    if (event.pointerType === 'mouse') show(event, pitch);
+    if (event.pointerType === 'mouse') show(event, pitches);
   });
   target.addEventListener('pointermove', event => {
     if (event.pointerType === 'mouse' && !tooltip.hidden) moveTo(event);
@@ -51,7 +70,7 @@ export function attachTooltip(target, pitch) {
     if (event.pointerType === 'mouse') hideTooltip();
   });
   // Touch and pen have no hover: a tap shows the tooltip until the next tap elsewhere.
-  target.addEventListener('click', event => show(event, pitch));
+  target.addEventListener('click', event => show(event, pitches));
 }
 
 document.addEventListener('pointerdown', event => {

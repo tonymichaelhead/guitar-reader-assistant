@@ -104,14 +104,18 @@ function drawBeam(pen, { x1, y1, x2, y2, thickness }) {
   pen.polygon([[x1, y1], [x2, y2], [x2, y2 + thickness], [x1, y1 + thickness]]);
 }
 
-// Ledger lines, notehead, accidental and stem. The notehead's left edge is at
-// its origin; the accidental ends a quarter of a space before it.
+// Ledger lines, the noteheads of a note or chord with their accidentals, and
+// one stem. A notehead's left edge is at its origin; each accidental ends
+// where layout.js put it, a quarter of a space before the notehead or
+// further left in its column.
 function drawNote(pen, note) {
   const left = note.x - HEAD / 2;
   const reach = METRICS.ledgerExtension * S;
   for (const y of note.ledgers) pen.line(left - reach, y, left + HEAD + reach, y, METRICS.ledger * S);
-  pen.glyph('noteheadBlack', left, note.y);
-  if (note.accidental) pen.glyph(note.accidental, left - 0.25 * S, note.y, 'end');
+  for (const head of note.heads) {
+    pen.glyph('noteheadBlack', left, head.y);
+    if (head.accidental) pen.glyph(head.accidental, head.accidentalX, head.y, 'end');
+  }
   if (note.stem) pen.line(note.stem.x, note.stem.y1, note.stem.x, note.stem.y2, METRICS.stem * S);
 }
 

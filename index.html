@@ -56,6 +56,17 @@
         </fieldset>
 
         <fieldset class="group">
+          <legend>Chords</legend>
+          <label class="switch">
+            <input type="checkbox" role="switch" id="chords" />
+            <span class="switch__track" aria-hidden="true"></span>
+            <span class="switch__text">Add chords under the melody</span>
+          </label>
+          <div class="chips chips--sizes" id="chordSizes" role="group" aria-label="Notes in a chord"></div>
+          <p class="hint" id="chordsHint"></p>
+        </fieldset>
+
+        <fieldset class="group">
           <legend>Melody</legend>
           <div class="segmented segmented--wide" id="melody">
             <label><input type="radio" name="melody" value="random" /><span>Random</span></label>
