@@ -20,7 +20,9 @@ test('defaults match the original app: fifth position, all strings, quarter note
     noteValues: ['quarter'],
     accidentals: 'none',
     melody: 'random',
-    key: 'C'
+    key: 'C',
+    chords: false,
+    chordSizes: [2, 3, 4]
   });
 });
 
@@ -56,6 +58,17 @@ test('the key is one of the keys on offer, C major otherwise', () => {
   }
   for (const value of ['H', 'c', 'C major', 'Cb', '', 0, null, undefined, ['G'], {}]) {
     assert.equal(sanitize({ key: value }).key, 'C');
+  }
+});
+
+test('chords are off unless switched on, and their sizes are 2, 3 and 4 notes', () => {
+  assert.equal(sanitize({ chords: true }).chords, true);
+  for (const value of [1, 'true', 'yes', null, undefined, {}]) assert.equal(sanitize({ chords: value }).chords, false);
+  assert.deepEqual(sanitize({ chordSizes: [4, 2] }).chordSizes, [2, 4]);
+  assert.deepEqual(sanitize({ chordSizes: [3, 5, 1, '2'] }).chordSizes, [3]);
+  // Never none: at least one size stays on.
+  for (const value of [[], [5], 'all', null, undefined]) {
+    assert.deepEqual(sanitize({ chordSizes: value }).chordSizes, [2, 3, 4]);
   }
 });
 

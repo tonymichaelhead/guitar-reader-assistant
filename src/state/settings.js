@@ -15,10 +15,13 @@ export const DEFAULTS = Object.freeze({
   noteValues: ['quarter'],
   accidentals: 'none',   // 'none' | 'sharps' | 'flats'; Musical mode reads it as off or on
   melody: 'random',      // 'random' | 'musical'
-  key: DEFAULT_KEY       // a key id from theory.js; only Musical mode has a key
+  key: DEFAULT_KEY,      // a key id from theory.js; only Musical mode has a key
+  chords: false,         // add chords under some melody notes
+  chordSizes: [2, 3, 4]  // how many notes a chord may have, melody included
 });
 
 export const ACCIDENTALS = ['none', 'sharps', 'flats'];
+export const CHORD_SIZES = [2, 3, 4];
 
 // Until keys were added this setting was a switch, stored as true or false,
 // and "on" wrote sharps.
@@ -46,7 +49,9 @@ export function sanitize(raw) {
     noteValues: subset(source.noteValues, NOTE_VALUES, DEFAULTS.noteValues),
     accidentals: accidentalsFrom(source.accidentals),
     melody: source.melody === 'musical' ? 'musical' : 'random',
-    key: keyById(source.key) ? source.key : DEFAULTS.key
+    key: keyById(source.key) ? source.key : DEFAULTS.key,
+    chords: source.chords === true,
+    chordSizes: subset(source.chordSizes, CHORD_SIZES, DEFAULTS.chordSizes)
   };
 }
 

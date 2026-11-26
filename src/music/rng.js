@@ -12,6 +12,12 @@ export function mulberry32(seed) {
   };
 }
 
+// A second seed drawn from a study's seed, for a separate stream of random
+// numbers: what one stream draws never shifts what another draws, so adding a
+// later pass (the chords) leaves the earlier ones (the melody) as they were.
+export const deriveSeed = (seed, stream) =>
+  (Math.imul((seed >>> 0) ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(stream + 1, 0xc2b2ae35)) >>> 0;
+
 export const pick = (rng, list) => list[Math.floor(rng() * list.length)];
 
 // Pick one item with probability proportional to its weight. Falls back to a

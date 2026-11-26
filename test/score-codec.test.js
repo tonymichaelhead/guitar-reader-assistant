@@ -482,6 +482,29 @@ test('the spellings a key calls for come back as written', () => {
   assertNames('Bb', 1, ['B3', 'E4', 'B4', 'E5']);
 });
 
+test('a study with chords survives the round trip, each note of a chord on its string with its finger', () => {
+  let chords = 0;
+  for (const mode of MODES) {
+    for (const seed of seeds(6)) {
+      const score = scoreWith({ ...mode, chords: true, noteValues: ALL_VALUES, positions: [1, 5, 10], rotatePositions: true }, seed);
+      assert.deepEqual(roundTrip(score), score, `${mode.melody} ${mode.accidentals} seed ${seed}`);
+      const data = encodeScore(score);
+      score.measures.forEach((measure, m) => measure.notes.forEach((note, i) => {
+        const stored = data.measures[m].n[i];
+        if (!note.chord) {
+          assert.equal(stored.length, 3);
+          return;
+        }
+        chords++;
+        const [f] = note.pitch.fingerings;
+        assert.deepEqual(stored, [note.pitch.value, note.pitch.alter, note.dur, f.string, f.finger,
+          note.chord.map(p => [p.value, p.alter, p.fingerings[0].string, p.fingerings[0].finger])]);
+      }));
+    }
+  }
+  assert.ok(chords > 200, `${chords} chords`);
+});
+
 // ---- The encoding --------------------------------------------------------
 
 test('the encoding holds version, seed, tonality, key, settings and one [value, alter, duration] per note, and the harmony of a study in a key', () => {
@@ -1011,6 +1034,65 @@ test('a version label decides how the rest is read', () => {
     { ...rest, measures: measures.map(({ harmony, ...measure }) => measure) });
 });
 
+test('version 3: a note may carry a chord, each note of it held on a string of its own', () => {
+  // C major in first position, as [value, alter, string, finger]: C4 on the
+  // fifth string, E4 on the fourth, the open G string, and C5 on top on the
+  // second string with the first finger.
+  const chord = [60, 0, 4, 2, 1, [[48, 0, 5, 3], [52, 0, 4, 2], [55, 0, 3, 0]]];
+  const data = encodingV3([chord, ...QUARTERS.slice(1)]);
+  const [note] = decodeScore(data).measures[0].notes;
+  const held = (letter, octave, value, string, fret, finger) =>
+    ({ letter, octave, alter: 0, value, fingerings: [{ string, fret, finger }] });
+  assert.deepEqual(note, {
+    pitch: held('C', 5, 60, 2, 1, 1),
+    start: 0,
+    dur: 4,
+    chord: [held('C', 4, 48, 5, 3, 3), held('E', 4, 52, 4, 2, 2), held('G', 4, 55, 3, 0, 0)]
+  });
+  // A two-note chord, and one with an accidental: F sharp 4 under A4.
+  assert.ok(decodeScore(encodingV3([[57, 0, 4, 3, 2, [[54, 1, 4, 4]]], ...QUARTERS.slice(1)])));
+  assert.equal(decodeScore(encodingV3([[57, 0, 4, 3, 2, [[54, -1, 4, 4]]], ...QUARTERS.slice(1)]))
+    .measures[0].notes[0].chord[0].letter, 'G');
+
+  const withChord = (...fields) => encodingV3([fields, ...QUARTERS.slice(1)]);
+  const bad = [
+    // The top note's string and finger.
+    [60, 0, 4, 3, 1, [[48, 0, 5, 3]]],        // C5 is not on the third string here
+    [60, 0, 4, 2, 0, [[48, 0, 5, 3]]],        // a fretted note with no finger
+    [60, 0, 4, 2, 5, [[48, 0, 5, 3]]],        // a fifth finger
+    [60, 0, 4, 2, 1.5, [[48, 0, 5, 3]]],
+    [60, 0, 4, '2', 1, [[48, 0, 5, 3]]],
+    [60, 0, 4, 7, 1, [[48, 0, 5, 3]]],
+    // The notes below.
+    [60, 0, 4, 2, 1, []],
+    [60, 0, 4, 2, 1, [[48, 0, 5, 3], [52, 0, 4, 2], [55, 0, 3, 0], [45, 0, 5, 0]]],
+    [60, 0, 4, 2, 1, [[52, 0, 4, 2], [48, 0, 5, 3]]],   // not rising
+    [64, 0, 4, 1, 0, [[59, 0, 3, 4], [59, 0, 2, 0]]],   // B4 twice, on two strings
+    [60, 0, 4, 2, 1, [[64, 0, 1, 0]]],                  // above the melody
+    [59, 0, 4, 2, 0, [[59, 0, 3, 4]]],                  // level with it
+    [60, 0, 4, 2, 1, [[59, 0, 2, 0]]],                  // on the melody's string
+    [60, 0, 4, 2, 1, [[45, 0, 5, 0], [48, 0, 5, 3]]],   // two notes on one string
+    [60, 0, 4, 2, 1, [[55, 0, 3, 1]]],                  // an open string with a finger
+    [60, 0, 4, 2, 1, [[48, 0, 5, 0]]],                  // a fretted one without
+    [60, 0, 4, 2, 1, [[48, -1, 5, 3]]],                 // 48 has no spelling with a flat
+    [60, 0, 4, 2, 1, [[30, 0, 6, 0]]],                  // not in the position
+    [60, 0, 4, 2, 1, [[48, 0, 5]]],
+    [60, 0, 4, 2, 1, [[48, 0, 5, 3, 0]]],
+    [60, 0, 4, 2, 1, [48, 0, 5, 3]],
+    [60, 0, 4, 2, 1, 'C'],
+    [60, 0, 4, 2, 1, null],
+    [60, 0, 4, 2, 1, [, [52, 0, 4, 2]]],
+    [60, 0, 4, 2, 1],
+    [60, 0, 4, 2]
+  ];
+  for (const fields of bad) assertRefused(withChord(...fields), `note ${inspect(fields)}`);
+  // Only the enabled strings: the fifth string off, C4 cannot be held.
+  assertRefused(encodingV3([chord, ...QUARTERS.slice(1)], { settings: { strings: [6, 4, 3, 2, 1] } }), 'disabled string');
+  // Versions 1 and 2 have no chords.
+  assertRefused({ ...data, v: 2 }, 'a chord under a version-2 label');
+  assertRefused({ ...data, v: 1 }, 'a chord under a version-1 label');
+});
+
 test('version 3: a measure may name its chords, one from the start and one from beat 3', () => {
   const inG = (h, overrides = {}) => encodingV3(QUARTERS, { key: 'G', tonality: 'G major', measures: [{ p: 1, n: QUARTERS, h }], ...overrides });
   assert.deepEqual(decodeScore(inG([[0, 'I']])).measures[0].harmony, [{ start: 0, symbol: 'I' }]);
@@ -1204,6 +1286,25 @@ function* malformed(valid) {
       // Any other duration changes the length of the measure.
       yield* replace(`${note} dur`, triple, 2, [...WRONG, -1, 0, 3, 8, 16, ...[1, 2, 4].filter(d => d !== dur)]);
     }
+
+    // The first chord of the measure, if it has one.
+    const c = valid.measures[m].n.findIndex(n => n.length === 6);
+    if (c >= 0) {
+      const top = copy => measure(copy).n[c];
+      const lowest = copy => top(copy)[5][0];
+      const chord = `${here} chord at note ${c + 1}`;
+      yield* replace(`${chord} string`, top, 3, [...WRONG, 0, 7, -1]);
+      yield* replace(`${chord} finger`, top, 4, [...WRONG, -1, 5]);
+      yield* replace(`${chord} notes below`, top, 5, [...WRONG, 'x', [[]], [[1, 2, 3, 4]]]);
+      yield variant(`${chord} with nothing below`, copy => { top(copy)[5].length = 0; });
+      yield variant(`${chord} lowest note twice`, copy => { top(copy)[5].unshift([...lowest(copy)]); });
+      yield variant(`${chord} lowest note cut short`, copy => { lowest(copy).pop(); });
+      yield variant(`${chord} lowest note with a fifth number`, copy => { lowest(copy).push(0); });
+      yield* replace(`${chord} lowest value`, lowest, 0, [...WRONG, 0, 1000, valid.measures[m].n[c][0]]);
+      yield* replace(`${chord} lowest alter`, lowest, 1, [...WRONG, 2, -2]);
+      yield* replace(`${chord} lowest string`, lowest, 2, [...WRONG, 0, 7, valid.measures[m].n[c][3]]);
+      yield* replace(`${chord} lowest finger`, lowest, 3, [...WRONG, -1, 5]);
+    }
   }
 }
 
@@ -1254,7 +1355,10 @@ test('version 3: every malformed variant of a valid encoding is refused without 
     scoreWith({ melody: 'musical', accidentals: 'sharps', noteValues: ALL_VALUES, positions: [1, 7, 12], rotatePositions: true }, 2),
     scoreWith({ melody: 'musical', key: 'Gm', accidentals: 'sharps', noteValues: ['quarter', 'eighth'] }, 5),
     scoreWith({ melody: 'musical', key: 'E', noteValues: ['quarter'], strings: [3, 2, 1] }, 6),
-    keyedScore('C#m', 4, [5, 4, 3])
+    keyedScore('C#m', 4, [5, 4, 3]),
+    // With chords, in both modes.
+    scoreWith({ melody: 'musical', key: 'Dm', accidentals: 'sharps', chords: true, positions: [1] }, 7),
+    scoreWith({ accidentals: 'flats', chords: true, noteValues: ['quarter', 'eighth'], positions: [3, 8], rotatePositions: true }, 8)
   ];
   const sources = scores.map(score => {
     const valid = throughJson(encodeScore(score));
@@ -1262,7 +1366,8 @@ test('version 3: every malformed variant of a valid encoding is refused without 
     assert.deepEqual(decodeScore(valid), score);
     return valid;
   });
-  assert.ok(sources.filter(valid => valid.measures.every(m => m.h)).length === 3);
+  assert.ok(sources.filter(valid => valid.measures.every(m => m.h)).length === 4);
+  assert.ok(sources.filter(valid => valid.measures.some(m => m.n.some(n => n.length === 6))).length === 2);
   const count = refuseVariants(sources);
   assert.ok(count > 5000, `only ${count} variants`);
 });
@@ -1318,9 +1423,18 @@ const damage = (sources, rng) => {
     for (const measure of score.measures) {
       const pool = poolFor(measure.position, { accidentals: 'sharps', strings: score.settings.strings });
       assert.equal(measure.notes.reduce((sum, n) => sum + n.dur, 0), 16);
-      for (const { pitch } of measure.notes) {
-        assert.deepEqual(pitch.fingerings, pool.find(p => p.value === pitch.value).fingerings);
-        assert.deepEqual(spellingIn(data.v, pitch.value, pitch.alter), { letter: pitch.letter, octave: pitch.octave });
+      for (const note of measure.notes) {
+        for (const pitch of [note.pitch, ...(note.chord || [])]) {
+          const { fingerings } = pool.find(p => p.value === pitch.value);
+          // A note of a chord is held one way, which the pool offers.
+          if (note.chord) {
+            assert.equal(pitch.fingerings.length, 1);
+            assert.ok(fingerings.some(f => f.string === pitch.fingerings[0].string && f.fret === pitch.fingerings[0].fret));
+          } else {
+            assert.deepEqual(pitch.fingerings, fingerings);
+          }
+          assert.deepEqual(spellingIn(data.v, pitch.value, pitch.alter), { letter: pitch.letter, octave: pitch.octave });
+        }
       }
     }
   }
@@ -1349,23 +1463,27 @@ test('version 3: random damage is refused, or decodes to exactly what the damage
     scoreWith({ melody: 'musical', accidentals: 'sharps', noteValues: ALL_VALUES }, 5),
     scoreWith({ melody: 'musical', key: 'F#m', accidentals: 'sharps', positions: [2, 9], rotatePositions: true }, 7),
     scoreWith({ accidentals: 'flats', noteValues: ['quarter', 'eighth'] }, 6),
-    keyedScore('Gm', 8, [4, 3, 2, 1])
+    keyedScore('Gm', 8, [4, 3, 2, 1]),
+    scoreWith({ melody: 'musical', key: 'A', accidentals: 'sharps', chords: true, positions: [1, 7], rotatePositions: true }, 8),
+    scoreWith({ accidentals: 'sharps', chords: true, noteValues: ['quarter', 'eighth'] }, 9)
   ].map(score => throughJson(encodeScore(score)));
+  assert.ok(sources.slice(-2).every(data => data.measures.some(m => m.n.some(n => n.length === 6))));
   const { accepted, refused } = damage(sources, mulberry32(2026));
   assert.ok(accepted > 100 && refused > 1000, `${accepted} accepted, ${refused} refused`);
 });
 
 // ---- Size ----------------------------------------------------------------
 
-test('the densest study encodes to under 3,584 characters of JSON', () => {
+test('the densest study encodes to under 4,096 characters of JSON', () => {
   // Sixteen measures of sixteenths with accidentals: 256 notes, 2,770 to 2,920
   // characters when this was written, the longest being those with flats (a
   // flat is stored as -1, a character more than a sharp). Version 3 stores the
-  // harmony of a study in a key as well, 15 to 25 characters a measure, which
-  // took the longest to 3,168, past the old bound of 3,072. A library is one
-  // localStorage value, and the limit browsers document is about five million
-  // characters for an origin, so this bound leaves room for some 1,400 of the
-  // densest studies.
+  // harmony of a study in a key as well, 15 to 25 characters a measure, and
+  // chords, about 30 characters each and about one a measure: together they
+  // took the longest to some 3,600, past the old bound of 3,072. A library is
+  // one localStorage value, and the limit browsers document is about five
+  // million characters for an origin, so this bound leaves room for some
+  // 1,200 of the densest studies.
   const densest = [
     DENSE,
     { ...DENSE, accidentals: 'flats' },
@@ -1376,14 +1494,18 @@ test('the densest study encodes to under 3,584 characters of JSON', () => {
     // The keys with the most flats, and the one with the longest id.
     { ...DENSE, melody: 'musical', key: 'Bb', positions: [10, 11, 12], rotatePositions: true },
     { ...DENSE, melody: 'musical', key: 'Gm', positions: [10, 11, 12], rotatePositions: true },
-    { ...DENSE, melody: 'musical', key: 'F#m', positions: [10, 11, 12], rotatePositions: true }
+    { ...DENSE, melody: 'musical', key: 'F#m', positions: [10, 11, 12], rotatePositions: true },
+    // Chords, in both modes.
+    { ...DENSE, chords: true, accidentals: 'flats', positions: POSITION_NUMBERS, rotatePositions: true },
+    { ...DENSE, chords: true, melody: 'musical', key: 'Bb', positions: [10, 11, 12], rotatePositions: true },
+    { ...DENSE, chords: true, melody: 'musical', key: 'F#m', positions: [1, 5], rotatePositions: true }
   ];
   for (const overrides of densest) {
     for (const seed of [...seeds(12), 9999]) {
       const score = scoreWith(overrides, seed);
       assert.equal(allNotes(score).length, 256);
       const { length } = JSON.stringify(encodeScore(score));
-      assert.ok(length < 3584, `${length} characters`);
+      assert.ok(length < 4096, `${length} characters`);
     }
   }
   // The default study, quarter notes in one position, is about a third of that.

@@ -4,12 +4,16 @@
 //
 // Encoded = {
 //   v, seed, tonality, key, settings,
-//   measures: [{ p: position, n: [[value, alter, dur], ...], h?: [[start, symbol], ...] }]
+//   measures: [{ p: position, n: [note, ...], h?: [[start, symbol], ...] }]
 // }
+// A note is [value, alter, dur], or for the top note of a chord
+// [value, alter, dur, string, finger, [[value, alter, string, finger], ...]],
+// its own string and finger and then the chord's other notes, lowest first.
 // What can be worked out again is left out: a note's start is the running sum
 // of the durations before it, a measure's number is its place in the list,
 // a note's letter and octave follow from its value and alteration, and its
-// fingerings come from the fretboard.
+// fingerings come from the fretboard (a chord's from its string, which also
+// gives the fret).
 //
 // Only the newest version is written, and every older one stays readable:
 // people's saved studies are in it. A change of format is a new version with
@@ -24,6 +28,9 @@
 //   3  Adds `h` to a measure of a study in a key: its chords, each the start
 //      (0, or 8 for a second chord at beat 3) and the symbol of a chord of
 //      that key (harmony.js). A measure without `h` has no harmony recorded.
+//      And adds chords: a note may carry one to three notes below it, each on
+//      a string of its own, all held with one fingering each. Whether the
+//      hand can hold them is the generator's business, not checked here.
 import { OPEN_STRINGS, POSITION_NUMBERS, poolFor } from './fretboard.js';
 import { chordBySymbol } from './harmony.js';
 import { respell, spellWithAlter } from './pitch.js';
@@ -44,10 +51,17 @@ export function encodeScore(score) {
     settings: structuredClone(score.settings),
     measures: score.measures.map(measure => ({
       p: measure.position,
-      n: measure.notes.map(({ pitch, dur }) => [pitch.value, pitch.alter, dur]),
+      n: measure.notes.map(encodeNote),
       ...(measure.harmony ? { h: measure.harmony.map(({ start, symbol }) => [start, symbol]) } : {})
     }))
   };
+}
+
+function encodeNote({ pitch, dur, chord }) {
+  if (!chord) return [pitch.value, pitch.alter, dur];
+  const [{ string, finger }] = pitch.fingerings;
+  return [pitch.value, pitch.alter, dur, string, finger,
+    chord.map(p => [p.value, p.alter, p.fingerings[0].string, p.fingerings[0].finger])];
 }
 
 // The Score an encoding stands for, or null when it is not a valid encoding.
@@ -94,9 +108,9 @@ function spellVersion2(entry, alter) {
 // Everything the versions differ in. A version missing here is refused whole:
 // a later one may mean something else by the same fields.
 const READERS = new Map([
-  [1, { hasKey: false, hasHarmony: false, spellNote: spellVersion1 }],
-  [2, { hasKey: true, hasHarmony: false, spellNote: spellVersion2 }],
-  [3, { hasKey: true, hasHarmony: true, spellNote: spellVersion2 }]
+  [1, { hasKey: false, hasHarmony: false, hasChords: false, spellNote: spellVersion1 }],
+  [2, { hasKey: true, hasHarmony: false, hasChords: false, spellNote: spellVersion2 }],
+  [3, { hasKey: true, hasHarmony: true, hasChords: true, spellNote: spellVersion2 }]
 ]);
 
 // The loops below are for...of on purpose: it visits the holes of a sparse
@@ -145,7 +159,7 @@ function decode(data) {
   return { seed, settings, key, tonality, measures: decoded };
 }
 
-function decodeMeasure(raw, number, strings, { spellNote, hasHarmony }, key) {
+function decodeMeasure(raw, number, strings, { spellNote, hasHarmony, hasChords }, key) {
   if (!isPlainObject(raw)) return null;
   // `h` is read only by a version that has it, and only if it is there: a
   // measure of Random mode, or of an older study, has none.
@@ -160,7 +174,7 @@ function decodeMeasure(raw, number, strings, { spellNote, hasHarmony }, key) {
   const notes = [];
   let start = 0;
   for (const triple of triples) {
-    const note = decodeNote(triple, start, pool, spellNote);
+    const note = decodeNote(triple, start, pool, spellNote, hasChords);
     if (!note) return null;
     notes.push(note);
     start += note.dur;
@@ -185,17 +199,56 @@ function decodeHarmony(entries, key) {
   return harmony.length === entries.length ? harmony : null;
 }
 
-function decodeNote(triple, start, pool, spellNote) {
-  if (!Array.isArray(triple) || triple.length !== 3) return null;
-  const [value, alter, dur] = triple;
-  if (!Number.isInteger(value) || !ALTERS.includes(alter) || !DURATIONS.includes(dur)) return null;
+function decodeNote(stored, start, pool, spellNote, hasChords) {
+  if (!Array.isArray(stored)) return null;
+  const { length } = stored;
+  if (length !== 3 && !(hasChords && length === 6)) return null;
+  const [value, alter, dur, string, finger, lower] = stored;
+  if (!DURATIONS.includes(dur)) return null;
   // A note stays inside its beat, and the beats inside the measure.
   const lastSixteenth = start + dur - 1;
   if (lastSixteenth >= BAR || Math.floor(start / BEAT) !== Math.floor(lastSixteenth / BEAT)) return null;
 
-  // Never invent a pitch: one the pool lacks has no fingering in this position.
+  const pitch = decodePitch(value, alter, pool, spellNote);
+  if (!pitch) return null;
+  if (length === 3) return { pitch, start, dur };
+  return decodeChord(pitch, string, finger, lower, pool, spellNote, start, dur);
+}
+
+// A pitch of the pool written with the stored alteration, or null. Never
+// invent a pitch: one the pool lacks has no fingering in this position.
+function decodePitch(value, alter, pool, spellNote) {
+  if (!Number.isInteger(value) || !ALTERS.includes(alter)) return null;
   const entry = pool.find(p => p.value === value);
-  if (!entry) return null;
-  const pitch = spellNote(entry, alter);
-  return pitch && { pitch, start, dur };
+  return entry ? spellNote(entry, alter) : null;
+}
+
+// The pitch held on one string with one finger: the string must be one the
+// pool plays it on, and the finger 0 exactly when that is an open string.
+function heldOn(pitch, string, finger) {
+  if (!Number.isInteger(string) || !Number.isInteger(finger) || finger < 0 || finger > 4) return null;
+  const fingering = pitch.fingerings.find(f => f.string === string);
+  if (!fingering || (fingering.fret === 0) !== (finger === 0)) return null;
+  return { ...pitch, fingerings: [{ string, fret: fingering.fret, finger }] };
+}
+
+// A chord: the top note and one to three notes below it, rising, each on a
+// string of its own.
+function decodeChord(top, string, finger, lower, pool, spellNote, start, dur) {
+  const pitch = heldOn(top, string, finger);
+  if (!pitch || !Array.isArray(lower) || lower.length < 1 || lower.length > 3) return null;
+  const chord = [];
+  const strings = new Set([string]);
+  for (const stored of lower) {
+    if (!Array.isArray(stored) || stored.length !== 4) return null;
+    const [value, alter, onString, withFinger] = stored;
+    const below = decodePitch(value, alter, pool, spellNote);
+    const held = below && heldOn(below, onString, withFinger);
+    if (!held || strings.has(onString)) return null;
+    if (chord.length && held.value <= chord[chord.length - 1].value) return null;
+    strings.add(onString);
+    chord.push(held);
+  }
+  if (chord.length !== lower.length || chord[chord.length - 1].value >= pitch.value) return null;
+  return { pitch, start, dur, chord };
 }

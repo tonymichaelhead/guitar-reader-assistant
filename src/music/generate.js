@@ -11,13 +11,21 @@
 // `harmony`, in Musical mode only, is the measure's chords: [{ start, symbol }],
 // one from the start and perhaps a second from beat 3 (start 8), each symbol
 // a chord of the key (harmony.js).
+// `chord`, on a note that has one (chords on), lists the chord's other notes,
+// lowest first, all below `pitch`. Then `pitch` and each of them carry exactly
+// one fingering: the string, fret and finger the chord is held with.
+import { addChords } from './chords.js';
 import { keyPool, poolFor } from './fretboard.js';
 import { musicalMelody } from './musical-melody.js';
 import { planPositions } from './positions.js';
 import { randomMelody } from './random-melody.js';
 import { randomRhythm } from './rhythm.js';
-import { mulberry32 } from './rng.js';
+import { deriveSeed, mulberry32 } from './rng.js';
 import { DEFAULT_KEY, keyById } from './theory.js';
+
+const CHORD_SIZES = [2, 3, 4];
+// The random stream of the chords, apart from the melody's (see deriveSeed).
+const CHORD_STREAM = 1;
 
 export function generateScore(settings, seed) {
   const rng = mulberry32(seed);
@@ -49,6 +57,13 @@ export function generateScore(settings, seed) {
   } else {
     const rhythm = randomRhythm(settings.noteValues, count, rng);
     bars = randomMelody({ pools, rhythm, maxLeapSteps: settings.maxLeapSteps }, rng);
+  }
+
+  if (settings.chords === true) {
+    const sizes = Array.isArray(settings.chordSizes) && settings.chordSizes.length
+      ? CHORD_SIZES.filter(s => settings.chordSizes.includes(s))
+      : CHORD_SIZES;
+    bars = addChords({ bars, pools, positions, harmony, key, sizes }, mulberry32(deriveSeed(seed, CHORD_STREAM)));
   }
 
   return {

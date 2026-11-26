@@ -2,7 +2,7 @@
 
 How a study's notes are chosen. The code is in `src/music/`; the entry point is `generateScore` in `generate.js`.
 
-Every study is 16 measures of 4/4. Generation runs in this order: positions, then rhythm, then pitches.
+Every study is 16 measures of 4/4. Generation runs in this order: positions, then rhythm, then pitches, then (if switched on) chords.
 
 ## Positions (`positions.js`)
 
@@ -178,6 +178,35 @@ The keys differ only because position V sits differently against each scale: whi
 
 Every study in every key ended on its tonic. Between 96% and 99% arrived there by step, depending on the setting. The lowest single figure was 157 studies of 200, for A major in sixteenths: position V has neither the B4 above one of its tonics nor the G♯5 below another, so the last interval is sometimes a third.
 
+## Chords (`chords.js`)
+
+With chords switched on, some melody notes become the top of a chord of two, three or four notes (the sizes the reader has chosen). The pass runs after the melody, on a random stream of its own drawn from the seed (`deriveSeed` in `rng.js`), and never changes a melody note: a study has the same melody, harmony and positions with chords on as off. Chords are written as block chords in one voice: every note of a chord lasts as long as the melody note, under one stem.
+
+**Where.** Only on a note that starts a beat. A chord on a quarter may have up to four notes, on an eighth three, on a sixteenth two. The chance is 0.5 in Musical mode and 0.34 in Random mode, times 1.6 on beat 1, 1 on beat 3 and 0.5 on beats 2 and 4, and in Musical mode times 2.5 on the note a phrase ends on. The size is drawn from those allowed; where it has no voicing the next smaller one is tried. Both modes come to about one chord a measure. In Musical mode the very last note always gets a chord when one can be built under it, of the largest size that allows the tonic in the bass.
+
+**Which notes.**
+
+- **Musical mode:** the tones of the chord sounding at that beat (section 2), written as the chord writes them, and only under a melody note that is one of them. So chords follow the progression, and with notes outside the key on they carry its accidentals: the F♯ of V7/V, the G♯ of a minor key's dominant, the A♭ of a borrowed iv.
+- **Random mode:** a major or minor triad that holds the melody note, picked among those that fit. Its notes are written as the accidentals setting writes them, and a triad is used only if that writing stacks in thirds: with sharps C♯–E–G♯ is used, but D♭ major, which sharps would write C♯–F–G♯, is not.
+
+Every note comes from the measure's pool, so it is in the measure's position and on an enabled string.
+
+**Voicing rules (hard).** Each note on a string of its own; no two notes a step apart on the staff (no seconds, which would need noteheads on both sides of the stem); one sign to a letter; the root or the third in the bass, never the fifth or the seventh; with three or more notes the third present, and in a four-note seventh chord the seventh; the upper notes within an octave of each other; never a doubled leading note (the third of V, V7 or a secondary dominant), altered note or seventh.
+
+**The hand (`fitsHand`).** A chord must fit the left hand in its position without a stretch:
+
+- at most four fretted notes, each on its own finger: no barres;
+- the fretted notes within three neighbouring frets, or the position's four when only two fingers are down (index and little finger, as in an octave from the D string to the B string);
+- fingers rise with the frets, and on one fret from the low string to the high one;
+- every finger at most one fret from where it rests in the position (fret − position + 1);
+- two fingers at most one string further apart than they are as fingers: index and middle may be on the D and high E strings, as in an open D chord, but middle and ring may not be on the two E strings at one fret.
+
+Open strings cost nothing. These rules admit the open C, D, E, A, A minor and E minor chords with their usual fingers, and reject the three-finger G. Of the fingerings that fit, the one nearest the hand's resting shape is used, counting double a pair of neighbouring fingers spread over more frets than they are apart; the chord's notes carry it as their one fingering, so the tooltip shows how the chord is held.
+
+**Weights.** The bass is chosen first: the root five times as readily as the third, when the position offers both. Then a voicing over it, weighted ×1.5 for three or more notes holding root, third and fifth, ×1.2 for a doubled root and ×0.6 for a doubled third, ×1.3 per open string, ×1.2, 1.1, 1 or 0.8 by fret span 0 to 3, and for two-note chords ×1.4 for a third or sixth, ×0.8 for an octave and ×0.6 for a fifth.
+
+**What it produces.** About one chord a measure in either mode (0.9 to 1.2 depending on the settings, fewer with few strings). With all sizes on and quarter notes in position V, about two thirds of Musical chords have two notes, a third three, and a few per cent four: positions II to XII have no open strings, and four fretted notes rarely fit within three frets. In position I four-note chords are three times as common. Somewhat over half of all Musical chords, and of final chords, are in root position: often the root an octave below the melody is out of reach (C4 at the eighth fret of the sixth string, under C5 at the fifth fret of the third). A final tonic on one of the four upper strings always gets a chord; one on the two lowest strings may have nothing below it to make one with.
+
 ## Why these rules
 
 The principles come from empirical studies of melody and from tonal pedagogy. The exact multipliers are this project's own starting values.
@@ -194,6 +223,8 @@ The principles come from empirical studies of melody and from tonal pedagogy. Th
 - **Secondary dominants: a dominant seventh on the fifth above any major or minor triad of the key, resolving to it.** Hutchinson, *Music Theory for the 21st-Century Classroom*, chapter 17 — https://musictheory.pugetsound.edu/mt21c/SecondaryDominants.html
 - **Borrowed chords: iv, ♭VI and ♭VII from the parallel minor change a chord's colour, not its function.** Open Music Theory, "Modal Mixture" — https://viva.pressbooks.pub/openmusictheory/chapter/modal-mixture/
 - **A minor piece may end on a major tonic, the Picardy third.** https://en.wikipedia.org/wiki/Picardy_third
+- **Voicing: root position preferred, the root the best note to double, never the leading note or a chordal seventh; upper voices within an octave.** The common rules of four-part part-writing, taught in the textbooks cited above.
+- **One finger per fret in a position, and the open-chord fingerings the hand rule is tested against.** Common classical-guitar teaching; the rule's numbers are this project's own.
 - **Chord tones on strong beats; passing and neighbour notes approached and left by step.** https://intmus.github.io/inttheory21-22/09-non-chord-tones/a1-nonchordtonespt1.html
 - **Chromatic notes resolve by semitone in the direction of their alteration**, and a leading note keeps its own letter even where that is harder to read (B♯ before C♯). Magnuson, *Sound Patterns*, chapter 37 — https://tobyrush.com/soundpatterns/chromaticIII/linearchrom.html
 - **Melodic minor: the 6th and 7th degrees are raised going up, and the natural minor comes back down.** Hutchinson, *Music Theory for the 21st-Century Classroom*, 3.1 — https://musictheory.pugetsound.edu/mt21c/MinorScales.html
@@ -210,3 +241,4 @@ The principles come from empirical studies of melody and from tonal pedagogy. Th
 - Tendency-tone resolution (7 to 1, 4 to 3) as an explicit rule.
 - Sequences (a motif repeated a step higher or lower); only the literal return of the opening measure is implemented.
 - Inverted chords, the cadential six-four, diminished and augmented-sixth chords, modulation.
+- Chords with a second (noteheads on both sides of the stem), barre chords, a bass line in a voice of its own with its own rhythm, and voice-leading from one chord to the next (chords come and go one at a time).

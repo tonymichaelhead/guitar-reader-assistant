@@ -435,11 +435,13 @@ test('a library saved before keys existed loads, with its settings brought up to
   // when it was off, and the settings gain the default key.
   assert.deepEqual(mixolydian.settings, {
     measures: 16, maxLeapSteps: 7, positions: [5], rotatePositions: false,
-    strings: [6, 5, 4, 3, 2, 1], noteValues: ['quarter', 'eighth'], accidentals: 'sharps', melody: 'musical', key: 'C'
+    strings: [6, 5, 4, 3, 2, 1], noteValues: ['quarter', 'eighth'], accidentals: 'sharps', melody: 'musical', key: 'C',
+    chords: false, chordSizes: [2, 3, 4]
   });
   assert.deepEqual(plain.settings, {
     measures: 16, maxLeapSteps: 7, positions: [5], rotatePositions: false,
-    strings: [6, 5, 4, 3, 2, 1], noteValues: ['quarter'], accidentals: 'none', melody: 'random', key: 'C'
+    strings: [6, 5, 4, 3, 2, 1], noteValues: ['quarter'], accidentals: 'none', melody: 'random', key: 'C',
+    chords: false, chordSizes: [2, 3, 4]
   });
   // The study itself has no key, whatever its settings now say, and keeps the
   // label it was saved with.
@@ -540,7 +542,8 @@ test('loaded settings are brought up to date, whatever was stored', () => {
   assert.deepEqual(entry.score.settings, sanitize(settings));
   assert.deepEqual(entry.score.settings, {
     measures: 16, maxLeapSteps: 7, positions: [1, 12], rotatePositions: false,
-    strings: [6, 1], noteValues: ['quarter'], accidentals: 'none', melody: 'random', key: 'C'
+    strings: [6, 1], noteValues: ['quarter'], accidentals: 'none', melody: 'random', key: 'C',
+    chords: false, chordSizes: [2, 3, 4]
   });
   // The notes are the stored ones all the same, and a study of version 1 has
   // no key, though its settings have just been given one.
